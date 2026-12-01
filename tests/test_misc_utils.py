@@ -171,10 +171,10 @@ def test_is_working_url_covers_malformed_ok_and_failure_cases(
         def __init__(self, status: int) -> None:
             self.status_code = status
 
-    monkeypatch.setattr(mu.requests, "head", lambda url, timeout=5: _Resp(200))
+    monkeypatch.setattr(mu.requests, "head", lambda url, **k: _Resp(200))
     assert mu.is_working_url("https://example.com") is True
 
-    monkeypatch.setattr(mu.requests, "head", lambda url, timeout=5: _Resp(404))
+    monkeypatch.setattr(mu.requests, "head", lambda url, **k: _Resp(404))
     assert mu.is_working_url("https://example.com") is False
 
     def _raise(*a, **k):
@@ -182,6 +182,36 @@ def test_is_working_url_covers_malformed_ok_and_failure_cases(
 
     monkeypatch.setattr(mu.requests, "head", _raise)
     assert mu.is_working_url("https://example.com") is False
+
+
+def test_is_working_url_follows_redirects_like_a_github_release() -> None:
+    import http.server
+    import threading
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_HEAD(self) -> None:
+            if self.path == "/release":
+                self.send_response(302)
+                self.send_header("Location", "/asset")
+            elif self.path == "/loop":
+                self.send_response(302)
+                self.send_header("Location", "/loop")
+            else:
+                self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *a) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        assert mu.is_working_url(f"{base}/release") is True
+        assert mu.is_working_url(f"{base}/loop") is False  # TooManyRedirects
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_get_user_ip_success_partial_and_total_failure(monkeypatch: pytest.MonkeyPatch) -> None:

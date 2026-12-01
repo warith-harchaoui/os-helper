@@ -234,6 +234,10 @@ def is_working_url(url: str) -> bool:
     """
     Return True if ``url`` is syntactically valid and answers 200 to a HEAD.
 
+    Redirects are followed, up to requests' limit of 30: a GitHub release
+    asset answers 302 to its storage host, and stopping there would call a
+    working download dead.
+
     Parameters
     ----------
     url : str
@@ -242,8 +246,8 @@ def is_working_url(url: str) -> bool:
     Returns
     -------
     bool
-        True only when validation succeeds *and* the HEAD request returns
-        HTTP 200 within five seconds. Network errors and non-200 responses
+        True only when validation succeeds *and* the HEAD request, after its
+        redirects, returns HTTP 200 within five seconds. Network errors and non-200 responses
         both yield False.
     """
     # Cheap syntactic gate first: reject obviously malformed URLs before we
@@ -253,7 +257,7 @@ def is_working_url(url: str) -> bool:
     try:
         # HEAD (not GET) so we probe liveness without downloading the body;
         # a short timeout keeps callers from hanging on dead hosts.
-        resp = requests.head(url, timeout=5)
+        resp = requests.head(url, timeout=5, allow_redirects=True)
         return resp.status_code == 200
     except requests.RequestException:
         # Any transport-level failure means "not reachable" for our purposes.

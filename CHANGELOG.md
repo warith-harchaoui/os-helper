@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`is_working_url` follows redirects.** It sent a HEAD that stopped at the first 3xx, so a GitHub release asset (302 to its storage host) looked dead and `download_file` refused a download that works. Redirects are now followed, within requests' limit of 30; a loop still yields False.
+
 ## [4.2.2] - 2026-11-23
 
 ### Changed
