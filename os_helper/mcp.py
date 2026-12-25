@@ -4,11 +4,11 @@ A thin adapter that exposes the FastAPI app from :mod:`os_helper.api` as MCP
 tools, so any MCP-aware host (an agent runtime, an IDE integration, a custom
 shell) can call the safe os_helper utilities (hardware info, hashing, ASCII
 normalization, size/time formatting, URL check, config loading) as first-class
-tools. Uses `fastapi-mcp` (https://github.com/tadata-org/fastapi_mcp): one
+tools. Uses `fastmcp` (https://github.com/tadata-org/fastmcp): one
 wrapper publishes the whole existing HTTP surface, so the routes are never
 duplicated.
 
-Install the extra to pull in ``fastapi-mcp``::
+Install the extra to pull in ``fastmcp``::
 
     pip install "os-helper[mcp]"
 
@@ -24,8 +24,10 @@ Warith HARCHAOUI, https://linkedin.com/in/warith-harchaoui
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 try:
-    from fastapi_mcp import FastApiMCP
+    from fastmcp import FastMCP
 except ImportError as exc:  # pragma: no cover - exercised only without the extra
     raise ImportError(
         'The MCP surface needs the [mcp] extra: pip install "os-helper[mcp]"'
@@ -35,22 +37,29 @@ except ImportError as exc:  # pragma: no cover - exercised only without the extr
 from os_helper.api import app
 
 # Publish the HTTP endpoints (hardware / hash / ascii / misc / config) as MCP tools.
-mcp = FastApiMCP(
-    app,
+mcp = FastMCP.from_fastapi(
+    app=app,
     name="os-helper",
-    description=(
+    instructions=(
         "os-helper MCP tools: OS/hardware detection, hashing, ASCII "
         "normalization, size/time formatting, URL reachability, and config "
         "loading — the safe, side-effect-free subset of os_helper, entirely "
         "on the local machine."
     ),
 )
-# Newer fastapi-mcp splits mount() into transport-specific mount_http(); fall back to
-# the legacy mount() so a range of fastapi-mcp versions keeps working.
-if hasattr(mcp, "mount_http"):
-    mcp.mount_http()
-else:  # pragma: no cover - legacy fastapi-mcp
-    mcp.mount()
+_mcp_app = mcp.http_app(path="/mcp", json_response=True)
+_orig_lifespan = app.router.lifespan_context
+
+
+@asynccontextmanager
+async def _mcp_lifespan(target_app):
+    async with _orig_lifespan(target_app), _mcp_app.lifespan(target_app):
+        yield
+
+
+app.router.lifespan_context = _mcp_lifespan
+for _route in _mcp_app.routes:
+    app.router.routes.append(_route)
 
 
 def main(argv: list[str] | None = None) -> None:
