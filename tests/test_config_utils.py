@@ -47,7 +47,9 @@ def test_get_config_falls_through_to_env_on_missing_key_or_unsupported_extension
     json_path.write_text(json.dumps({"host": "localhost"}))  # "port" missing
     monkeypatch.setenv("HOST", "envhost")
     monkeypatch.setenv("PORT", "1234")
-    config = config_utils.get_config(["host", "port"], "database", path=str(json_path), env_files=[])
+    config = config_utils.get_config(
+        ["host", "port"], "database", path=str(json_path), env_files=[]
+    )
     assert config == {"host": "envhost", "port": "1234"}
 
     # An unrecognized extension is a soft miss, not an error: falls through too.
@@ -80,9 +82,7 @@ def test_get_config_allow_ambient_env_false_ignores_process_env(
     # an arbitrary env-var key must not get its live value back.
     monkeypatch.setenv("HOST", "ambient-secret")
     with pytest.raises(RuntimeError):
-        config_utils.get_config(
-            ["host"], "database", env_files=[], allow_ambient_env=False
-        )
+        config_utils.get_config(["host"], "database", env_files=[], allow_ambient_env=False)
 
     # A key defined by an actual requested .env file DOES still resolve --
     # only the ambient-inheritance path is cut off, not .env files themselves.
@@ -115,9 +115,7 @@ def test_get_config_missing_path_falls_through_without_raising(
 ) -> None:
     monkeypatch.setenv("HOST", "envhost")
     missing = tmp_path / "does-not-exist.json"
-    config = config_utils.get_config(
-        ["host"], "database", path=str(missing), env_files=[]
-    )
+    config = config_utils.get_config(["host"], "database", path=str(missing), env_files=[])
     assert config == {"host": "envhost"}
 
 
@@ -176,3 +174,22 @@ def test_a_raised_configuration_failure_is_not_also_logged(caplog) -> None:
 
     shouted = [r for r in caplog.records if r.levelno >= logging.ERROR]
     assert not shouted, f"the raise was also logged: {[r.message for r in shouted]}"
+
+
+def test_the_failure_names_the_missing_keys_and_the_sources_tried(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The DX review of 2026-12-21 met "Missing required keys for 'S3'
+    configuration..." with no key, no variable name and no file named: the
+    newcomer could not tell what to write, or where."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DX_PRESENT", "here")
+    monkeypatch.delenv("DX_ABSENT", raising=False)
+    with pytest.raises(RuntimeError) as info:
+        config_utils.get_config(["dx_present", "dx_absent"], "DX", path="path/to/settings.yaml")
+    msg = str(info.value)
+    assert msg.startswith("Missing required keys for 'DX' configuration")
+    assert "dx_absent" in msg and "DX_ABSENT" in msg
+    assert "dx_present" not in msg and "here" not in msg  # names of what is missing, no values
+    assert "path/to/settings.yaml (not found)" in msg
+    assert ".env (not found)" in msg

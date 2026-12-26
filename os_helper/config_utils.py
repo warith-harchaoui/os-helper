@@ -32,6 +32,7 @@ import glob
 import json
 import logging
 import os
+from collections.abc import Mapping
 
 # PyYAML is loaded lazily-but-eagerly here because YAML is one of the two
 # accepted on-disk config formats (the other being JSON).
@@ -254,12 +255,18 @@ def get_config(
     # Step 1: Attempt to load from a specific file or folder if `path` is provided
     logger.info(f"Loading configuration for '{config_type}'")
     config = None
+    # Every source looked at, with what came of it: the failure message lists
+    # them, so a newcomer sees which file was missing rather than guessing.
+    tried: list[str] = []
     if not emptystring(path):
         if file_exists(path):
             config = _valid_config_file(path, keys, config_type)
             if config is not None:
                 logger.info(f"Configuration '{config_type}' loaded from file: {path}")
                 return config
+            tried.append(f"{path} (lacks some keys)")
+        elif not dir_exists(path):
+            tried.append(f"{path} (not found)")
         if dir_exists(path):
             ext = ["json", "yaml", "yml"]
             candidates = []
@@ -271,6 +278,7 @@ def get_config(
                 if config is not None:
                     logger.info(f"Configuration '{config_type}' loaded from file: {candidate_path}")
                     return config
+            tried.append(f"{path}/*.json|yaml|yml ({len(candidates)} file(s), none complete)")
         logger.info(f"No valid configuration found in path: {path}")
 
     if allow_ambient_env:
@@ -280,12 +288,15 @@ def get_config(
             if file_exists(env_file):
                 load_dotenv(env_file)
                 logger.info(f"Loaded env file: {env_file}")
+            tried.append(f"{env_file} ({'read' if file_exists(env_file) else 'not found'})")
 
         # Step 3: Check os.environ (files + whatever the process inherited) for required keys
         logger.info(
             "Loading configuration from environment variables (possibly merged with .env files)"
         )
         config = _config_from_env(keys)
+        lookup: Mapping[str, str] = os.environ
+        tried.append("environment variables")
     else:
         # Step 2+3, restricted: read each env_file's own contents directly
         # (dotenv_values never touches os.environ), so a key can only
@@ -299,7 +310,9 @@ def get_config(
             if file_exists(env_file):
                 merged.update(dotenv_values(env_file))
                 logger.info(f"Loaded env file: {env_file}")
+            tried.append(f"{env_file} ({'read' if file_exists(env_file) else 'not found'})")
         config = _config_from_mapping(keys, merged)
+        lookup = merged
 
     if config is not None:
         logger.info(
@@ -308,9 +321,13 @@ def get_config(
         return config
 
     # Step 4: Raise if no configuration was found
+    # Names only, never values: this string reaches logs and HTTP error bodies.
+    missing = [k for k in keys if k.upper() not in lookup and k not in lookup]
     msg = (
         f"Missing required keys for '{config_type}' configuration "
-        f"in files, .env files, or environment variables."
+        f"in files, .env files, or environment variables: {', '.join(missing)} "
+        f"(as environment variables: {', '.join(k.upper() for k in missing)}). "
+        f"Tried: {'; '.join(tried) or 'nothing'}."
     )
     # Raised, not logged: the exception carries this exact string, so logging
     # it too reports the same fault twice and — worse — reports it for a caller
