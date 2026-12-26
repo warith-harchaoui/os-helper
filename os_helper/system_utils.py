@@ -33,6 +33,7 @@ import logging
 import os
 import platform
 import shlex
+import sys
 
 # We use ``Popen`` directly (rather than ``subprocess.run``) so callers get
 # both captured stdout and stderr back as a dict without extra plumbing.
@@ -298,3 +299,21 @@ def openfile(filename: str) -> None:
 
     # ``shlex.quote`` protects paths containing spaces or shell metacharacters.
     system(f"{cmd} {shlex.quote(filename)}", check_exitcode=True)
+
+
+def console_never_refuses_a_character() -> None:
+    """Print ``?`` for a character the console cannot encode, instead of crashing.
+
+    Redirected on Windows (``--help > help.txt``, a CI log), stdout takes the
+    legacy code page, cp1252, which has neither ⭐️ nor →: the last line of a
+    suite command's help killed the command. ``errors="replace"`` leaves every
+    other character as it is. Call it first thing in a console entry point;
+    fifteen bricks each held their own copy of these lines until os-helper 4.3.
+
+    Examples
+    --------
+    >>> console_never_refuses_a_character()
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")

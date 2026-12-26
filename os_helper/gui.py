@@ -77,10 +77,8 @@ Warith Harchaoui, Ph.D. — https://linkedin.com/in/warith-harchaoui/
 from __future__ import annotations
 
 import functools
-import html
 import json
 import os
-import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
@@ -134,18 +132,8 @@ def default_language() -> str:
     return _catalog().default_language
 
 
-# The language toggle is computed, not translated. Its three parts all mean
-# "the other language", which is data rather than copy: a msgid of
-# ``/gui?lang=fr`` whose translation is ``/gui?lang=en`` would be nonsense, and
-# `Catalog.problems` would rightly treat it as prose that had drifted.
-#
-#: Flag shown for a language — the flag of that language, not of the page.
-_FLAGS: dict[str, str] = {"fr": "🇫🇷", "en": "🇬🇧"}
-
-#: How each language names itself. Deliberately NOT translated: a French page
-#: offering English says "English version" in English, which is what a reader
-#: scanning for their own language actually looks for.
-_ENDONYMS: dict[str, str] = {"fr": "Version française", "en": "English version"}
+# The language toggle (flag, accessible name) lives in os_helper.GUI_FLAGS and
+# GUI_ENDONYMS, shared with the other GUIs through Catalog.render_page.
 
 
 # The inline script's strings. The JS names are the contract between this
@@ -540,10 +528,6 @@ def build_tree_payload(
 # both. The page renders a squarified treemap via d3.treemap, wires the three
 # color modes (age / dedupe / type), and shows a hover tooltip. All data comes
 # from GET /api/tree; nothing here phones home.
-#: One ``{{_("…")}}`` site in the template. Non-greedy and newline-free, so a
-#: run of them on one line stays separate and an unterminated one is left
-#: alone rather than swallowing the rest of the page.
-_SOURCE_RE = re.compile(r'\{\{_\("(.*?)"\)\}\}')
 
 
 _GUI_TEMPLATE: str = r"""<!DOCTYPE html>
@@ -794,36 +778,7 @@ def render_gui(lang: str = "", root: str = "") -> str:
     >>> render_gui("tlh") == render_gui(default_language())
     True
     """
-    cat = _catalog()
-    resolved = cat.resolve(lang)
-    translate = cat.translator_for(resolved).gettext
-
-    # The other language, for the toggle. With two languages this is "the one
-    # that is not current"; with more it is the next one round, which keeps the
-    # flag a cycle rather than a dead end.
-    languages = cat.languages
-    other = languages[(languages.index(resolved) + 1) % len(languages)]
-
-    def _render_source(match: re.Match[str]) -> str:
-        """Translate one ``{{_("…")}}`` site and escape it for HTML.
-
-        Escaping is not optional: these land in attributes (placeholder, aria,
-        href) as readily as in text nodes, and a French apostrophe in an
-        attribute would close it early.
-        """
-        return html.escape(translate(match.group(1)), quote=True)
-
-    page = _SOURCE_RE.sub(_render_source, _GUI_TEMPLATE)
-    page = page.replace("{{LANG}}", html.escape(resolved, quote=True))
-    page = page.replace("{{LANG_HREF}}", html.escape(f"/gui?lang={other}", quote=True))
-    page = page.replace("{{LANG_FLAG}}", _FLAGS.get(other, other.upper()))
-    page = page.replace("{{LANG_ARIA}}", html.escape(_ENDONYMS.get(other, other), quote=True))
-
-    # The script's strings go in as JSON rather than as substituted text: it is
-    # the encoding that cannot be broken out of by an apostrophe, and French
-    # copy is full of them.
-    table = {name: translate(source) for name, source in _JS_NAME_TO_SOURCE.items()}
-    page = page.replace("{{T_JSON}}", json.dumps(table, ensure_ascii=False))
+    page = _catalog().render_page(_GUI_TEMPLATE, _JS_NAME_TO_SOURCE, lang)
     return page.replace("{{ROOT_JSON}}", json.dumps(root))
 
 

@@ -55,8 +55,11 @@ from __future__ import annotations
 
 import ast
 import gettext as _gettext
+import html
+import json
 import re
 import struct
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -234,6 +237,20 @@ def parse_po(path: str | Path) -> dict[str, str]:
 #: per module, so the marker lives in the markup rather than in a function
 #: call, and this is the form `render_gui` substitutes.
 SOURCE_MARKER_RE = re.compile(r'\{\{_\("(.*?)"\)\}\}')
+
+
+# The language toggle is computed, not translated. Its parts all mean "the
+# other language", which is data rather than copy: a msgid of ``/gui?lang=fr``
+# whose translation is ``/gui?lang=en`` would be nonsense, and
+# `Catalog.problems` would rightly treat it as prose that had drifted.
+#
+#: Flag shown for a language: the flag of that language, not of the page.
+GUI_FLAGS: dict[str, str] = {"fr": "🇫🇷", "en": "🇬🇧"}
+
+#: How each language names itself. Deliberately NOT translated: a French page
+#: offering English says "English version" in English, which is what a reader
+#: scanning for their own language actually looks for.
+GUI_ENDONYMS: dict[str, str] = {"fr": "Version française", "en": "English version"}
 
 
 def extract_call_sites(*paths: str | Path) -> set[str]:
@@ -896,6 +913,74 @@ class Catalog:
             The translator whose ``gettext`` method does the lookup.
         """
         return self._translator(self.resolve(language))
+
+    def render_page(
+        self,
+        template: str,
+        js_strings: Mapping[str, str],
+        lang: str | None = "",
+        *,
+        href: str = "/gui?lang={lang}",
+        extra: Callable[[str, Callable[[str], str]], str] | None = None,
+        js_invariants: Mapping[str, str] | None = None,
+    ) -> str:
+        """Render one of the suite's single-page GUIs in a language.
+
+        Six bricks carried the same body under the name ``render_gui``; each
+        now hands its template here and keeps only its own placeholders.
+
+        Every ``{{_("…")}}`` site is translated, then HTML-escaped: the sites
+        land in attributes as readily as in text, and a French apostrophe in
+        an attribute would close it early. ``{{LANG}}``, ``{{LANG_HREF}}``,
+        ``{{LANG_FLAG}}`` and ``{{LANG_ARIA}}`` drive the language toggle,
+        which points at the next language round, so with more than two
+        languages the flag cycles rather than dead-ends. ``{{T_JSON}}``
+        receives the script's strings as JSON, the one encoding an apostrophe
+        cannot break out of.
+
+        Parameters
+        ----------
+        template : str
+            The page, with its markers.
+        js_strings : Mapping[str, str]
+            Script name to English msgid; translated into ``{{T_JSON}}``.
+        lang : str or None
+            Requested language, resolved through :meth:`resolve`, so an
+            unknown ``?lang=`` serves the default language instead of failing.
+        href : str, keyword-only
+            Target of the toggle, ``{lang}`` standing for the other language.
+        extra : callable, keyword-only
+            ``extra(page, translate)`` fills the brick's own placeholders. It
+            runs after the shared ones and before ``{{T_JSON}}``.
+        js_invariants : Mapping[str, str], keyword-only
+            Script strings that are data, not copy (a default file name), added
+            to ``{{T_JSON}}`` untranslated.
+
+        Returns
+        -------
+        str
+            The complete HTML document.
+        """
+        resolved = self.resolve(lang)
+        translate = self.translator_for(resolved).gettext
+        languages = self.languages
+        other = languages[(languages.index(resolved) + 1) % len(languages)]
+
+        def _render_source(match: re.Match[str]) -> str:
+            return html.escape(translate(match.group(1)), quote=True)
+
+        page = SOURCE_MARKER_RE.sub(_render_source, template)
+        page = page.replace("{{LANG}}", html.escape(resolved, quote=True))
+        page = page.replace("{{LANG_HREF}}", html.escape(href.format(lang=other), quote=True))
+        page = page.replace("{{LANG_FLAG}}", GUI_FLAGS.get(other, other.upper()))
+        page = page.replace(
+            "{{LANG_ARIA}}", html.escape(GUI_ENDONYMS.get(other, other), quote=True)
+        )
+        if extra is not None:
+            page = extra(page, translate)
+        table = {name: translate(source) for name, source in js_strings.items()}
+        table.update(js_invariants or {})
+        return page.replace("{{T_JSON}}", json.dumps(table, ensure_ascii=False))
 
     # -- validation ------------------------------------------------------
 

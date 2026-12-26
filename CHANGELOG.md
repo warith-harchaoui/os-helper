@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-26
+
+### Added
+
+- **`Catalog.render_page(template, js_strings, lang)`** renders one of the suite's single-page GUIs: translated `{{_("…")}}` sites, escaped for attributes, the language toggle, the script strings as JSON. Six bricks each held a copy of the same `render_gui` body; each now keeps only its own placeholders, through `extra=` or `js_invariants=`. `GUI_FLAGS` and `GUI_ENDONYMS` hold the toggle's flag and accessible name.
+- **`console_never_refuses_a_character()`** prints `?` for a character a Windows code page cannot encode, instead of crashing a redirected `--help`. Fifteen bricks each held their own copy.
+
+### Changed
+
+- **`get_config` names what is missing.** The failure lists the missing keys, their environment-variable names and every source tried with its outcome (file not found, incomplete, `.env` read or absent), never a value. The `Missing required keys` prefix stays.
+- **`os-helper-mcp` without its extra** prints one line saying what to install (exit code 1) instead of a traceback; a library import still raises `ImportError`.
+- The README quick start runs as written: it creates the files it reads, logs through `logging.getLogger(__name__)` and sets verbosity 1. A test executes it in English and in French.
+
+### Fixed
+
+- **`temporary_filename` and `temporary_folder` no longer log "Failed to create"** when the caller's own block raises: video-helper's quick start died on a missing destination folder while the log blamed the temporary file twice.
+
 ## [4.2.3] - 2026-12-07
 
 ### Fixed

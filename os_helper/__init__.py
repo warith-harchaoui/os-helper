@@ -38,6 +38,8 @@ from .config_utils import (
     get_config,
 )
 from .gettext_utils import (
+    GUI_ENDONYMS,
+    GUI_FLAGS,
     Catalog,
     build_mo,
     compile_catalogs,
@@ -125,6 +127,7 @@ from .string_utils import (
     emptystring,
 )
 from .system_utils import (
+    console_never_refuses_a_character,
     get_nb_workers,
     getpid,
     linux,
@@ -143,6 +146,7 @@ from .temp_utils import (
 
 __all__ = [
     # system_utils
+    "console_never_refuses_a_character",
     "windows",
     "linux",
     "macos",
@@ -201,6 +205,8 @@ __all__ = [
     "hashfolder",
     # gettext_utils
     "Catalog",
+    "GUI_FLAGS",
+    "GUI_ENDONYMS",
     "build_mo",
     "compile_catalogs",
     "extract_call_sites",
