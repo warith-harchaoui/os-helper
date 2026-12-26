@@ -190,3 +190,19 @@ def test_temporary_remote_file_delete_failure_is_logged_not_raised(
     assert any("remote unreachable" in m for m in logged), (
         "the log names the operation but not the underlying cause"
     )
+
+
+@pytest.mark.parametrize("factory", ["temporary_filename", "temporary_folder"])
+def test_an_error_in_the_callers_block_is_not_logged_as_a_creation_failure(factory, caplog):
+    """The video-helper quick start died on a missing destination folder while
+    the log said "Failed to create temporary file" twice: the context manager
+    took the caller's exception for its own."""
+    import os_helper as osh
+
+    with (
+        caplog.at_level(logging.ERROR),
+        pytest.raises(FileNotFoundError),
+        getattr(osh, factory)(),
+    ):
+        raise FileNotFoundError("missing/out.mp4")
+    assert not [r for r in caplog.records if "Failed to create" in r.getMessage()]

@@ -120,7 +120,12 @@ def temporary_filename(
             logger.info(f"Created temporary file: {temp_path}")
             yield temp_path
     except Exception as e:
-        logger.error(f"Failed to create temporary file: {e}")
+        # The caller's own block raises through this ``yield`` too: an error
+        # there is the caller's to report, not a creation failure (logging it
+        # as one sent a reader hunting in the temp folder for a missing
+        # destination folder).
+        if temp_path is None:
+            logger.error(f"Failed to create temporary file: {e}")
         raise
     finally:
         # Cleanup runs whether the body succeeded or raised; only delete when
@@ -177,7 +182,9 @@ def temporary_folder(prefix: str = "", delete: bool = True) -> Generator[str, No
         logger.info(f"Created temporary directory: {temp_dir}")
         yield temp_dir
     except Exception as e:
-        logger.error(f"Failed to create temporary directory: {e}")
+        # Same rule as temporary_filename: only a creation failure is ours.
+        if temp_dir is None:
+            logger.error(f"Failed to create temporary directory: {e}")
         raise
     finally:
         # Recursively remove the whole tree on exit, guarding on existence in
