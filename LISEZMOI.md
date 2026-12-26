@@ -160,7 +160,11 @@ pip install -e .
 Les exemples ci-dessous couvrent les principales fonctions d'`os_helper`. Importez la bibliothèque sous l'alias `osh` pour commencer.
 
 ```python
+import logging
+
 import os_helper as osh
+
+log = logging.getLogger(__name__)
 ```
 
 1. Régler le niveau de verbosité et vérifier le système d'exploitation
@@ -170,28 +174,31 @@ import os_helper as osh
 # sans init_logging() les appels à info() ci-dessous sont filtrés en silence.
 osh.init_logging()
 
-# Régler le niveau de verbosité pour afficher les messages de débogage
-osh.verbosity(3)
+# INFO affiche les lignes ci-dessous ; 2 (DEBUG) vaut pour le logger racine,
+# donc aussi pour le débogage de chaque bibliothèque, urllib3 compris
+osh.verbosity(1)
 
 # Vérifier si le système est Unix (Linux ou macOS)
 if osh.unix():
-    osh.info("Vous êtes sur un système Unix.")
+    log.info("Vous êtes sur un système Unix.")
 else:
-    osh.info("Vous n'êtes pas sur un système Unix.")
+    log.info("Vous n'êtes pas sur un système Unix.")
 ```
 
 2. Horodatage et vérification d'existence de fichier
 ```python
 # Générer un horodatage formaté pour les logs
 timestamp = osh.now_string("log")
-osh.info(f"Horodatage actuel (format log) : {timestamp}")
+log.info(f"Horodatage actuel (format log) : {timestamp}")
 
 # Vérifier qu'un fichier existe et n'est pas vide
 test_file = "example.txt"
+with open(test_file, "w") as handle:
+    handle.write("hello")
 if osh.file_exists(test_file, check_empty=True):
-    osh.info(f"Le fichier {test_file} existe et n'est pas vide.")
+    log.info(f"Le fichier {test_file} existe et n'est pas vide.")
 else:
-    osh.error(f"Le fichier {test_file} n'existe pas ou est vide.")
+    log.error(f"Le fichier {test_file} n'existe pas ou est vide.")
 ```
 
 3. Création de répertoires et recherche de fichiers
@@ -199,11 +206,11 @@ else:
 # Créer un répertoire
 test_dir = "test_directory"
 osh.make_directory(test_dir)
-osh.info(f"Répertoire {test_dir} créé.")
+log.info(f"Répertoire {test_dir} créé.")
 
 # Recherche récursive des fichiers '.txt' dans le répertoire
 matching_files = osh.recursive_glob(test_dir, "*.txt")
-osh.info(f"Fichiers correspondants : {matching_files}")
+log.info(f"Fichiers correspondants : {matching_files}")
 ```
 
 4. Copier et supprimer des fichiers
@@ -215,7 +222,7 @@ with open(source_file, "w") as handle:
 
 destination_file = "backup_source.txt"
 osh.copyfile(source_file, destination_file)
-osh.info(f"Fichier {source_file} copié vers {destination_file}")
+log.info(f"Fichier {source_file} copié vers {destination_file}")
 
 # Supprimer le fichier copié (chaque suppression est enregistrée en INFO)
 osh.remove_files([destination_file])
@@ -225,11 +232,11 @@ osh.remove_files([destination_file])
 ```python
 # Décomposer un chemin en dossier, nom de base et extension
 folder, basename, ext = osh.folder_name_ext("/path/to/myfile.tar.gz")
-osh.info(f"Dossier : {folder}, Nom de base : {basename}, Extension : {ext}")
+log.info(f"Dossier : {folder}, Nom de base : {basename}, Extension : {ext}")
 
 # Créer et écrire dans un fichier temporaire
 with osh.temporary_filename(suffix=".log") as temp_log:
-    osh.info(f"Fichier temporaire créé en : {temp_log}")
+    log.info(f"Fichier temporaire créé en : {temp_log}")
     with open(temp_log, "w") as log_file:
         log_file.write("Ceci est une entrée temporaire.")
 ```
@@ -238,31 +245,31 @@ with osh.temporary_filename(suffix=".log") as temp_log:
 ```python
 # Exécuter une commande et capturer sa sortie
 cmd_output = osh.system("echo 'Bonjour, le monde !'")
-osh.info(f"Sortie de la commande : {cmd_output['out']}")
+log.info(f"Sortie de la commande : {cmd_output['out']}")
 ```
 
 7. Hasher des fichiers et des chaînes
 ```python
-# Hasher le contenu d'un fichier
-file_to_hash = "testfile.txt"
-if osh.file_exists(file_to_hash):
-    file_hash = osh.hashfile(file_to_hash)
-    osh.info(f"Hash de {file_to_hash} : {file_hash}")
+# Hasher le contenu d'un fichier (celui écrit à l'étape 2)
+file_hash = osh.hashfile(test_file)
+log.info(f"Hash de {test_file} : {file_hash}")
 
 # Hasher une chaîne avec une longueur spécifique
 hashed_string = osh.hash_string("MyTestString", size=8)
-osh.info(f"Chaîne hashée : {hashed_string}")
+log.info(f"Chaîne hashée : {hashed_string}")
 ```
 
 8. Conversion en ASCII et identifiant de processus
 ```python
 # Convertir une chaîne en ASCII sûr
+# Passe en minuscules, retire les accents, remplace chaque suite d'autres
+# caractères par un seul substitut, ôté aux deux bouts : "cafe_con_leche"
 safe_string = osh.asciistring("Café-Con-Leche!", replacement_char="_")
-osh.info(f"Chaîne ASCII sûre : {safe_string}")
+log.info(f"Chaîne ASCII sûre : {safe_string}")
 
 # Récupérer l'identifiant du processus courant
 pid = osh.getpid()
-osh.info(f"PID du processus : {pid}")
+log.info(f"PID du processus : {pid}")
 ```
 
 9. Vérifier la validité d'une URL et zipper un dossier
@@ -270,15 +277,15 @@ osh.info(f"PID du processus : {pid}")
 # Vérifier qu'une URL est valide et accessible
 url = "https://www.example.com"
 if osh.is_working_url(url):
-    osh.info(f"L'URL {url} est valide et accessible.")
+    log.info(f"L'URL {url} est valide et accessible.")
 else:
-    osh.error(f"L'URL {url} n'est pas accessible.")
+    log.error(f"L'URL {url} n'est pas accessible.")
 
 # Zipper un dossier (celui créé à l'étape 3)
 folder_to_zip = test_dir
 zip_output = "test_directory_backup.zip"
 osh.zip_folder(folder_to_zip, zip_output)
-osh.info(f"Dossier {folder_to_zip} zippé dans {zip_output}")
+log.info(f"Dossier {folder_to_zip} zippé dans {zip_output}")
 ```
 
 ## Exposition multi-surface
