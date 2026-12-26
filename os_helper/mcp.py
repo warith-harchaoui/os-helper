@@ -24,7 +24,9 @@ Warith HARCHAOUI, https://linkedin.com/in/warith-harchaoui
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 try:
     from fastmcp import FastMCP
@@ -52,7 +54,13 @@ _orig_lifespan = app.router.lifespan_context
 
 
 @asynccontextmanager
-async def _mcp_lifespan(target_app):
+async def _mcp_lifespan(target_app: Any) -> AsyncIterator[None]:
+    """Run the API's own lifespan and FastMCP's together, the MCP one inside.
+
+    FastMCP's session manager only starts in its app's lifespan, which a mounted
+    sub-app never gets: without this wrapper ``/mcp`` has no session manager
+    to serve its requests.
+    """
     async with _orig_lifespan(target_app), _mcp_app.lifespan(target_app):
         yield
 
