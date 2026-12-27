@@ -114,7 +114,7 @@ app = FastAPI(
 
 
 @app.exception_handler(RuntimeError)
-async def _runtime_error_handler(request: Request, exc: RuntimeError) -> JSONResponse:
+async def _runtime_error_handler(_request: Request, exc: RuntimeError) -> JSONResponse:
     """Map a library ``RuntimeError`` to HTTP 400 instead of a generic 500.
 
     ``get_config`` (behind ``POST /config``) documents "raise RuntimeError
