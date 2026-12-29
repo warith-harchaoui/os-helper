@@ -206,3 +206,40 @@ def test_an_error_in_the_callers_block_is_not_logged_as_a_creation_failure(facto
     ):
         raise FileNotFoundError("missing/out.mp4")
     assert not [r for r in caplog.records if "Failed to create" in r.getMessage()]
+
+
+def test_random_name_mixes_the_clock_and_chance() -> None:
+    names = {tu.random_name() for _ in range(200)}
+    assert len(names) == 200
+    assert tu.random_name("run", ".log").startswith("run-")
+    assert tu.random_name("run", ".log").endswith(".log")
+
+
+def test_temporary_file_yields_an_open_private_file(tmp_path) -> None:
+    with tu.temporary_file(suffix="err", directory=str(tmp_path)) as spool:
+        assert spool.name.endswith(".err")
+        assert os.path.dirname(spool.name) == str(tmp_path)
+        assert oct(os.stat(spool.name).st_mode & 0o777) == oct(0o600)
+        spool.write(b"stderr tail")
+        spool.seek(0)
+        assert spool.read() == b"stderr tail"
+        path = spool.name
+    assert not os.path.exists(path)
+
+    with tu.temporary_file(mode="w+", delete=False, directory=str(tmp_path)) as text:
+        text.write("kept")
+        path = text.name
+    with open(path, encoding="utf-8") as kept:
+        assert kept.read() == "kept"
+
+
+def test_temporary_file_can_be_a_child_process_stream(tmp_path) -> None:
+    import subprocess
+    import sys
+
+    with tu.temporary_file() as sink:
+        subprocess.run(
+            [sys.executable, "-c", "import sys; sys.stderr.write('boom')"], stderr=sink, check=True
+        )
+        sink.seek(0)
+        assert sink.read() == b"boom"

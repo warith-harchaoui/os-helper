@@ -88,6 +88,7 @@ __all__ = [
     "gpu_vendor",
     "gpu_utilization_percent",
     "apple_chip_name",
+    "apple_silicon",
     "apple_unified_memory_gb",
     "gpus",
     "hardware_info",
@@ -102,6 +103,8 @@ __all__ = [
     "verbosity",
     # temp_utils
     "make_temporary_directory",
+    "random_name",
+    "temporary_file",
     "temporary_filename",
     "temporary_folder",
     "temporary_remote_file",
@@ -184,6 +187,7 @@ _LAZY: dict[str, str] = {
     "absolute2relative_path": "path_utils",
     "adaptive_chunk_size": "misc_utils",
     "apple_chip_name": "hardware_utils",
+    "apple_silicon": "hardware_utils",
     "apple_unified_memory_gb": "hardware_utils",
     "asciistring": "string_utils",
     "available_ram_gb": "hardware_utils",
@@ -251,6 +255,7 @@ _LAZY: dict[str, str] = {
     "processes_matching": "process_utils",
     "progress_bar": "misc_utils",
     "ram_gb": "hardware_utils",
+    "random_name": "temp_utils",
     "recursive_glob": "path_utils",
     "relative2absolute_path": "path_utils",
     "remove_directory": "path_utils",
@@ -265,6 +270,7 @@ _LAZY: dict[str, str] = {
     "str2time": "misc_utils",
     "system": "system_utils",
     "systemd_units": "scheduler_utils",
+    "temporary_file": "temp_utils",
     "temporary_filename": "temp_utils",
     "temporary_folder": "temp_utils",
     "temporary_remote_file": "temp_utils",
@@ -381,6 +387,7 @@ if TYPE_CHECKING:  # type checkers and editors see the real imports
     )
     from .hardware_utils import (
         apple_chip_name,
+        apple_silicon,
         apple_unified_memory_gb,
         available_ram_gb,
         cpu_count_logical,
@@ -495,6 +502,8 @@ if TYPE_CHECKING:  # type checkers and editors see the real imports
     )
     from .temp_utils import (
         make_temporary_directory,
+        random_name,
+        temporary_file,
         temporary_filename,
         temporary_folder,
         temporary_remote_file,

@@ -419,6 +419,35 @@ def gpu_vendor() -> str:
 # ---------------------------------------------------------------------------
 
 
+def apple_silicon() -> bool:
+    """
+    Return whether this is a Mac with an Apple Silicon chip, without asking a profiler.
+
+    :func:`apple_chip_name` reads the chip's marketing name from
+    ``system_profiler``, which takes about half a second. Whether the chip is
+    Apple Silicon at all is the processor architecture, known at once. A
+    Python running under Rosetta reports ``x86_64``; the kernel's
+    ``sysctl.proc_translated`` flag still says the hardware is Apple Silicon,
+    so the answer is about the machine, not about the interpreter.
+
+    Returns
+    -------
+    bool
+        True on an Apple Silicon Mac, False on an Intel Mac and off macOS.
+
+    Example
+    -------
+    >>> isinstance(apple_silicon(), bool)
+    True
+    """
+    if platform_name() != "darwin":
+        return False
+    if platform.machine() == "arm64":
+        return True
+    # Under Rosetta only: a cheap kernel flag, never the profiler.
+    return _probe(["sysctl", "-n", "sysctl.proc_translated"], timeout=5).strip() == "1"
+
+
 def apple_chip_name() -> str | None:
     """
     Return the Apple Silicon chip name (e.g. ``'Apple M2 Max'``).

@@ -57,8 +57,9 @@ dependency, pure-Python across macOS / Linux / Windows.
 - **Hardware inspection**: `hardware_info()` (one-call snapshot), plus its
   building blocks: `cpu_count_logical()`, `cpu_count_physical()`, `cpu_model()`,
   `ram_gb()`, `gpu_vendor()` (`apple`/`nvidia`/`amd`/`intel`/`cpu`), `gpus()`
-  (name + VRAM per discrete GPU), `apple_chip_name()` /
-  `apple_unified_memory_gb()` for Apple Silicon's shared memory pool. Live
+  (name + VRAM per discrete GPU), `apple_silicon()` (the architecture, at
+  once), `apple_chip_name()` / `apple_unified_memory_gb()` for Apple Silicon's
+  shared memory pool. Live
   figures too: `cpu_percent()`, `available_ram_gb()`, `disk_usage_gb()`,
   `gpu_utilization_percent()` (Apple via IOKit, no `sudo`/`powermetrics`
   needed; NVIDIA via `nvidia-smi`; AMD via `rocm-smi`).
@@ -95,13 +96,16 @@ dependency, pure-Python across macOS / Linux / Windows.
   `archive.tar.gz` decomposes as `archive.tar` + `gz`, never collapsed to one
   multi-part extension, while `.bashrc` stays a bare name),
   `absolute2relative_path()`, `relative2absolute_path()`,
-  `path_without_home()`, `recursive_glob()`.
+  `path_without_home()`, `recursive_glob()` (with `exclude=` for the folders
+  it never enters).
 - **Files and directories**: `file_exists()`, `dir_exists()` (with emptiness
   checks), `size_file()`, `checkfile()`, `copyfile()`, `copy_directory()`
   (a whole tree, `overwrite=True` to replace), `make_directory()`,
   `remove_directory()`, `remove_files()` (best-effort batch).
 - **Temporary resources**: `temporary_filename()` (context-managed, optional
-  target directory), `temporary_folder()`, `make_temporary_directory()`
+  target directory), `temporary_file()` (the open file itself, ready to be a
+  child process's stderr), `temporary_folder()`, `random_name()` (the clock to
+  the nanosecond, the process id and random bits, hashed together), `make_temporary_directory()`
   (persistent, caller-owned cleanup), `temporary_remote_file()` (stage to
   S3/GCS/SFTP/anywhere with guaranteed remote cleanup).
 - **Hashing**: `hash_string()`, `hash_bytes()`, `hashfile()`, `hashfolder()`

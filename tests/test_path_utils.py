@@ -120,6 +120,24 @@ def test_recursive_glob_finds_nested_matches(tmp_path) -> None:
     assert set(found) == {str(top), str(deep)}
 
 
+def test_recursive_glob_does_not_enter_excluded_folders(tmp_path) -> None:
+    kept = tmp_path / "src" / "kept.py"
+    kept.parent.mkdir()
+    kept.write_text("x")
+    for vendored in (".venv/lib", "node_modules/pkg", "src/.cache"):
+        (tmp_path / vendored).mkdir(parents=True)
+        (tmp_path / vendored / "skipped.py").write_text("x")
+    top = tmp_path / "top.py"
+    top.write_text("x")
+
+    found = pu.recursive_glob(str(tmp_path), "*.py", exclude=[".*", "node_modules"])
+    assert set(found) == {str(top), str(kept)}
+    # One name is accepted as well as a list.
+    one = pu.recursive_glob(str(tmp_path), "*.py", exclude="node_modules")
+    assert str(tmp_path / ".venv/lib/skipped.py") in one
+    assert str(tmp_path / "node_modules/pkg/skipped.py") not in one
+
+
 def test_join_accepts_positional_args_and_a_single_list() -> None:
     from_args = pu.join("a", "b", "file.txt")
     from_list = pu.join(["a", "b", "file.txt"])

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`temporary_file()`** yields the temporary file already open, where `temporary_filename()` yields only a name. The file gets a random name and is created exclusively with owner-only rights. A caller hands it straight to a child process as `stdout` or `stderr`.
+- **`random_name(prefix, suffix)`** hashes the clock to the nanosecond, the process id and 128 random bits. `temporary_filename()` and `temporary_folder()` now draw their names from it. Their previous names hashed the time to the second only.
+- **`recursive_glob(root, pattern, exclude=...)`** never enters a folder whose name matches one of the given names or patterns (`".*"`, `"node_modules"`). One name or a list.
+- **`apple_silicon()`** answers from the processor architecture and reads the kernel's Rosetta flag when Python runs translated. `apple_chip_name()` asks `system_profiler`, which takes about half a second.
+- **`system(log=False)`** runs the command without writing it to the log. A probe that runs one short command many times keeps the log readable. Warnings about shell syntax still appear.
+
 ### Fixed
 
 - **`make_directory()` logs only a real creation.** An existing folder is the silent success its docstring promises; it used to log "Directory created" on every call.

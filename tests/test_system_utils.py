@@ -76,6 +76,18 @@ def test_system_runs_command_and_captures_output() -> None:
     assert result["err"] == ""
 
 
+def test_system_log_false_writes_no_log_line(caplog: pytest.LogCaptureFixture) -> None:
+    argv = [sys.executable, "-c", "print('quiet')"]
+    with caplog.at_level("INFO", logger=system_utils.__name__):
+        result = system_utils.system(argv, log=False)
+    assert result["out"].strip() == "quiet"
+    assert not [r for r in caplog.records if "Executing system command" in r.getMessage()]
+
+    with caplog.at_level("INFO", logger=system_utils.__name__):
+        system_utils.system(argv)
+    assert [r for r in caplog.records if "Executing system command" in r.getMessage()]
+
+
 def test_system_exit_code_checked_vs_tolerated() -> None:
     with pytest.raises(AssertionError, match="failed with exit code"):
         system_utils.system(f"{sys.executable} -c \"import sys; sys.exit(1)\"")

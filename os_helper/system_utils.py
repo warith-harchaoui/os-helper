@@ -562,6 +562,7 @@ def system(
     values: Mapping[str, object] | None = None,
     stdin: str | bytes | None = None,
     cwd: str | os.PathLike[str] | None = None,
+    log: bool = True,
 ) -> dict:
     """
     Run a program, never through a shell, and capture its output.
@@ -616,6 +617,10 @@ def system(
         The directory the child starts in; by default this process's own.
         A ``git`` or ``make`` call names its repository this way rather than
         through ``os.chdir``, which would move every thread of the caller.
+    log : bool, optional
+        If False, the command is not written to the log. A probe that runs
+        the same short command many times keeps the log readable this way;
+        the warnings about shell syntax still appear.
 
     Returns
     -------
@@ -657,7 +662,8 @@ def system(
             raise ValueError("system(): empty command")
     argv = [_fill_placeholders(tok, values) for tok in tokens] if values is not None else tokens
     shown = command_line(argv)
-    logger.info(f"Executing system command: {shown}")
+    if log:
+        logger.info(f"Executing system command: {shown}")
 
     _refuse_overlong_line(argv)
     data = stdin.encode("utf-8") if isinstance(stdin, str) else stdin

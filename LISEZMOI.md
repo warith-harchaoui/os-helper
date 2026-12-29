@@ -60,8 +60,9 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
 - **Inspection matérielle** : `hardware_info()` (instantané en un appel) et ses
   briques : `cpu_count_logical()`, `cpu_count_physical()`, `cpu_model()`,
   `ram_gb()`, `gpu_vendor()` (`apple`/`nvidia`/`amd`/`intel`/`cpu`), `gpus()`
-  (nom + VRAM par GPU discret), `apple_chip_name()` /
-  `apple_unified_memory_gb()` pour la mémoire unifiée Apple Silicon. Des
+  (nom + VRAM par GPU discret), `apple_silicon()` (l'architecture, tout de
+  suite), `apple_chip_name()` / `apple_unified_memory_gb()` pour la mémoire
+  unifiée Apple Silicon. Des
   chiffres en direct aussi : `cpu_percent()`, `available_ram_gb()`,
   `disk_usage_gb()`, `gpu_utilization_percent()` (Apple via IOKit, sans
   `sudo`/`powermetrics` ; NVIDIA via `nvidia-smi` ; AMD via `rocm-smi`).
@@ -102,13 +103,17 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   seulement, donc `archive.tar.gz` se décompose en `archive.tar` + `gz`,
   jamais réduit à une seule extension multi-parties, alors que `.bashrc` reste
   un simple nom), `absolute2relative_path()`,
-  `relative2absolute_path()`, `path_without_home()`, `recursive_glob()`.
+  `relative2absolute_path()`, `path_without_home()`, `recursive_glob()` (avec `exclude=` pour les dossiers
+  où il n'entre pas).
 - **Fichiers et répertoires** : `file_exists()`, `dir_exists()` (avec contrôle de
   vacuité), `size_file()`, `checkfile()`, `copyfile()`, `copy_directory()`
   (une arborescence entière, `overwrite=True` pour la remplacer),
   `make_directory()`, `remove_directory()`, `remove_files()` (lot best-effort).
 - **Ressources temporaires** : `temporary_filename()` (géré par contexte,
-  répertoire cible optionnel), `temporary_folder()`, `make_temporary_directory()`
+  répertoire cible optionnel), `temporary_file()` (le fichier ouvert lui-même,
+  prêt à servir de sortie d'erreur à un processus fils), `temporary_folder()`,
+  `random_name()` (l'horloge à la nanoseconde, le numéro de processus et du
+  hasard, hachés ensemble), `make_temporary_directory()`
   (persistant, nettoyage à la charge de l'appelant), `temporary_remote_file()`
   (transfert vers S3/GCS/SFTP/n'importe où avec nettoyage distant garanti).
 - **Hachage** : `hash_string()`, `hash_bytes()`, `hashfile()`, `hashfolder()`

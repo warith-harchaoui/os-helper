@@ -31,11 +31,13 @@ Warith HARCHAOUI, https://linkedin.com/in/warith-harchaoui
 # uniformly even on the oldest supported interpreter (Python 3.10).
 from __future__ import annotations
 
+import fnmatch
 import glob
 import logging
 import os
 import pathlib
 import shutil
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -274,12 +276,18 @@ def path_without_home(path: str) -> str:
     return norm_path
 
 
-def recursive_glob(root_dir: str, pattern: str) -> list[str]:
+def recursive_glob(
+    root_dir: str,
+    pattern: str,
+    exclude: str | Iterable[str] | None = None,
+) -> list[str]:
     """
     Recursively search for files matching a glob pattern under ``root_dir``.
 
     Each subdirectory is walked and the pattern applied in turn, so patterns
     like ``"*.txt"`` match in nested folders as well as at the top level.
+    A folder whose name matches ``exclude`` is not entered at all, so a
+    vendored tree, a virtual environment or ``.git`` costs nothing to skip.
 
     Parameters
     ----------
@@ -287,6 +295,10 @@ def recursive_glob(root_dir: str, pattern: str) -> list[str]:
         The root directory to start searching from.
     pattern : str
         The glob pattern to match against file names (e.g., ``"*.txt"``).
+    exclude : str or iterable of str, optional
+        Folder names, or glob patterns on folder names (``".*"``,
+        ``"node_modules"``), never walked into. One name or a list of them.
+        The root itself is always walked.
 
     Returns
     -------
@@ -297,12 +309,17 @@ def recursive_glob(root_dir: str, pattern: str) -> list[str]:
     -------
     >>> recursive_glob("/home/user", "*.txt")
     ['/home/user/file1.txt', '/home/user/docs/file2.txt']
+    >>> recursive_glob("/home/user", "*.py", exclude=[".venv", "node_modules"])
+    ['/home/user/app.py']
     """
+    skipped = [exclude] if isinstance(exclude, str) else list(exclude or ())
     matches: list[str] = []
     # Walk every directory under the root and re-apply the glob at each level;
     # this makes a flat pattern like ``*.txt`` behave recursively without the
     # caller having to spell out ``**`` and enable ``recursive=True``.
-    for root, _dirs, _files in os.walk(root_dir):
+    for root, dirs, _files in os.walk(root_dir):
+        # Pruning ``dirs`` in place is how os.walk is told not to descend.
+        dirs[:] = [d for d in dirs if not any(fnmatch.fnmatch(d, name) for name in skipped)]
         matches.extend(glob.glob(os.path.join(root, pattern)))
     return matches
 

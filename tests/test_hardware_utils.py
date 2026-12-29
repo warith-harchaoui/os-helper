@@ -252,3 +252,22 @@ def test_hardware_info_and_live_metrics_are_sane_on_this_machine() -> None:
     assert usage["free_gb"] + usage["used_gb"] == pytest.approx(usage["total_gb"], rel=0.01)
     # An explicit path is honored (same filesystem as the default here).
     assert set(hardware_utils.disk_usage_gb(".")) == set(usage)
+
+
+def test_apple_silicon_reads_the_architecture_not_the_profiler(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hardware_utils, "platform_name", lambda: "darwin")
+    monkeypatch.setattr(hardware_utils.platform, "machine", lambda: "arm64")
+    # No probe at all on a native arm64 interpreter.
+    monkeypatch.setattr(hardware_utils, "_probe", lambda *a, **k: pytest.fail("probed"))
+    assert hardware_utils.apple_silicon() is True
+    # Under Rosetta the interpreter says x86_64 and the kernel flag says 1.
+    monkeypatch.setattr(hardware_utils.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(hardware_utils, "_probe", lambda *a, **k: "1\n")
+    assert hardware_utils.apple_silicon() is True
+    # An Intel Mac: no flag (sysctl fails, so the probe answers "").
+    monkeypatch.setattr(hardware_utils, "_probe", lambda *a, **k: "")
+    assert hardware_utils.apple_silicon() is False
+    monkeypatch.setattr(hardware_utils, "platform_name", lambda: "linux")
+    assert hardware_utils.apple_silicon() is False

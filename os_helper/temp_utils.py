@@ -9,8 +9,8 @@ by tying the deletion to Python's own ``with`` block: whether the block
 finishes normally or raises, the file or folder underneath it is removed
 on the way out.
 
-:func:`temporary_filename` and :func:`temporary_folder` are that pattern
-for local disk. :func:`temporary_remote_file` extends the same guarantee
+:func:`temporary_filename`, :func:`temporary_file` and :func:`temporary_folder`
+are that pattern for local disk, each under a :func:`random_name`. :func:`temporary_remote_file` extends the same guarantee
 to a remote store (S3, GCS, SFTP, anywhere): give it an ``upload`` and a
 ``delete`` callable already wired to your own credentials, and the remote
 copy is deleted on exit exactly like a local temp file would be.
@@ -37,9 +37,12 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import secrets
 import shutil
 import tempfile
+import time
 from collections.abc import Callable, Generator
+from typing import IO, Any
 
 from .hash_utils import hash_string
 from .misc_utils import now_string
@@ -47,6 +50,47 @@ from .path_utils import relative2absolute_path
 from .string_utils import emptystring
 
 logger = logging.getLogger(__name__)
+
+
+def random_name(prefix: str = "", suffix: str = "") -> str:
+    """
+    Return a temporary file or folder name nobody else will draw.
+
+    The name hashes the clock to the nanosecond, the process id and 128 random
+    bits together, so two calls in the same second, in two processes or on two
+    machines sharing a folder do not meet. ``prefix`` keeps the name
+    recognizable in a listing; a non-empty one is followed by the readable time
+    of the call.
+
+    Parameters
+    ----------
+    prefix : str, optional
+        Text the name starts with. Defaults to "".
+    suffix : str, optional
+        Text the name ends with, such as ``".log"``. Defaults to "".
+
+    Returns
+    -------
+    str
+        A bare name, with no folder.
+
+    Example
+    -------
+    >>> random_name(suffix=".log").endswith(".log")
+    True
+    >>> random_name() != random_name()
+    True
+    """
+    seed = f"{time.time_ns()}-{os.getpid()}-{secrets.token_hex(16)}"
+    readable = f"{prefix}-{now_string('filename')}-" if not emptystring(prefix) else ""
+    return f"{readable}{hash_string(seed, size=16)}{suffix}"
+
+
+def _dotted(suffix: str) -> str:
+    """Return ``suffix`` with a leading dot, or "" when it is empty."""
+    if emptystring(suffix):
+        return ""
+    return suffix if suffix.startswith(".") else f".{suffix}"
 
 
 @contextlib.contextmanager
@@ -94,15 +138,9 @@ def temporary_filename(
     """
     temp_path: str | None = None
     try:
-        # Normalize the suffix: keep empty as-is, otherwise ensure a leading dot.
-        if emptystring(suffix):
-            suffix = ""
-        elif not suffix.startswith("."):
-            suffix = f".{suffix}"
-
-        # Build a recognizable, collision-resistant prefix.
-        unique_prefix = f"{prefix}-{now_string('filename')}-" if not emptystring(prefix) else ""
-        unique_prefix += hash_string(now_string(), size=8)
+        suffix = _dotted(suffix)
+        # A name drawn from the nanosecond clock, the PID and random bits.
+        unique_prefix = random_name(prefix) + "-"
 
         # We pass ``delete=not delete`` so NamedTemporaryFile does NOT remove
         # the file when the inner ``with`` closes: the name must stay valid for
@@ -140,6 +178,83 @@ def temporary_filename(
 
 
 @contextlib.contextmanager
+def temporary_file(
+    mode: str = "w+b",
+    suffix: str = "",
+    prefix: str = "",
+    delete: bool = True,
+    directory: str | None = None,
+) -> Generator[IO[Any], None, None]:
+    """
+    Open a new temporary file under a random name and yield the open handle.
+
+    :func:`temporary_filename` yields a name; this yields the file itself,
+    already open, for a caller that writes into it straight away: the
+    ``stdout`` or ``stderr`` of a child process, a spool read back once the
+    child is done. The file is created exclusively, readable and writable by
+    its owner only, and named by :func:`random_name`.
+
+    Parameters
+    ----------
+    mode : str, optional
+        How to open it, as for :func:`open`. Defaults to "w+b".
+    suffix : str, optional
+        File suffix; a leading dot is added when missing. Defaults to "".
+    prefix : str, optional
+        Text the name starts with. Defaults to "".
+    delete : bool, optional
+        Whether to remove the file on exit. Defaults to True.
+    directory : str or None, optional
+        Folder to create it in (default: the system temporary folder).
+
+    Yields
+    ------
+    IO
+        The open file; its ``name`` is the absolute path.
+
+    Example
+    -------
+    >>> with temporary_file() as spool:
+    ...     _ = spool.write(b"tail")
+    ...     _ = spool.seek(0)
+    ...     spool.read()
+    b'tail'
+    """
+    folder = directory if directory is not None else tempfile.gettempdir()
+    path: str | None = None
+    handle: IO[Any] | None = None
+    try:
+        while path is None:
+            candidate = relative2absolute_path(
+                os.path.join(folder, random_name(prefix, _dotted(suffix)))
+            )
+            try:
+                descriptor = os.open(candidate, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                continue
+            path = candidate
+            # Created exclusively with owner-only rights above; reopened by
+            # name so the handle's ``name`` is the path, not a descriptor.
+            os.close(descriptor)
+            handle = open(path, mode, encoding=None if "b" in mode else "utf-8")  # noqa: SIM115
+        logger.info(f"Created temporary file: {path}")
+        yield handle
+    except Exception as e:
+        if handle is None:
+            logger.error(f"Failed to create temporary file: {e}")
+        raise
+    finally:
+        if handle is not None:
+            handle.close()
+        if delete and path is not None and os.path.exists(path):
+            try:
+                os.unlink(path)
+                logger.info(f"Deleted temporary file: {path}")
+            except Exception as e:
+                logger.error(f"Failed to delete temporary file '{path}': {e}")
+
+
+@contextlib.contextmanager
 def temporary_folder(prefix: str = "", delete: bool = True) -> Generator[str, None, None]:
     """
     Create a temporary directory with a unique name that persists during the context.
@@ -173,8 +288,7 @@ def temporary_folder(prefix: str = "", delete: bool = True) -> Generator[str, No
     try:
         # Build a recognizable, collision-resistant prefix without depending on
         # MD5 (consistent with `temporary_filename`).
-        unique_prefix = f"{prefix}-{now_string('filename')}-" if not emptystring(prefix) else ""
-        unique_prefix += hash_string(now_string(), size=8)
+        unique_prefix = random_name(prefix) + "-"
 
         # ``mkdtemp`` atomically creates the directory with safe permissions.
         temp_dir = tempfile.mkdtemp(prefix=unique_prefix)
