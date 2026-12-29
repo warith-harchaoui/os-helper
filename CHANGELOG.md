@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`os_helper.envelope`** gives a click command line the suite's output contract. `Group` wraps every JSON result in `{ok, data, error}` (`emit()`, `fail()`). An outside failure (`OSError`, `ValueError`, `ImportError`, `RuntimeError`) prints one line on stderr with exit 1, a real bug keeps its traceback, Ctrl-C exits 130. Eleven bricks each held a copy that had drifted. The module needs `click` and is imported by name, so `import os_helper` stays free of it.
+- **`Group.command_path(args)`** names the sub-command the arguments reach (`"browser plan"`), skipping each option with its value. `json_by_default` and `exit_codes_on_failure` key on that path, so a nested command keeps its own mode and an option value equal to a command name changes nothing.
+- **`import os_helper` loads a name on first use** (PEP 562). `import os_helper.envelope` took 0.26 s for requests, yaml, dotenv and validators it never calls; it now takes 0.03 s. Every public name, `__all__` and `osh.misc_utils` stay where they were.
 - **`sha256_file()`** is public. sftp-helper, video-helper and vocal-helper each kept their own streamed SHA-256.
 - **`adaptive_chunk_size()`** is public, for bucket-helper's read blocks.
 - **`folder_description(skip_hidden=True)`** leaves hidden directories out too: it walked into `.git/` while skipping dotfiles, against its own docstring. With `skip_hidden=False`, the walk lists hidden entries as well.

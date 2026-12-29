@@ -134,8 +134,8 @@ def test_a_subclass_narrows_wants_json() -> None:
         def wants_json(self, args: list[str]) -> bool:
             return "--markdown" not in args and super().wants_json(args)
 
-    assert _Markdown().wants_json(["health"]) is True
-    assert _Markdown().wants_json(["health", "--markdown"]) is False
+    assert _Markdown(commands=[health]).wants_json(["health"]) is True
+    assert _Markdown(commands=[health]).wants_json(["health", "--markdown"]) is False
 
 
 def test_fail_prints_the_failed_envelope(capsys: pytest.CaptureFixture[str]) -> None:
@@ -147,3 +147,64 @@ def test_import_os_helper_stays_click_free() -> None:
     import os_helper
 
     assert "envelope" not in os_helper.__all__
+
+
+def test_the_mode_follows_the_full_command_path() -> None:
+    """A nested command keys on its path; an option value never names a command."""
+
+    class _Nested(envelope.Group):
+        json_by_default = frozenset({"browser plan"})
+
+    @click.group(cls=_Nested)
+    @click.option("--backend")
+    def nested(backend: str | None) -> None:
+        pass
+
+    @nested.group()
+    def browser() -> None:
+        pass
+
+    @browser.command()
+    @click.argument("query")
+    def plan(query: str) -> None:
+        envelope.emit({"query": query})
+
+    @nested.group()
+    def imagine() -> None:
+        pass
+
+    @imagine.command(name="plan")
+    def imagine_plan() -> None:
+        click.echo("plain text")
+
+    assert nested.wants_json(["browser", "plan", "cats"]) is True
+    # Same leaf name under another group: not JSON by default.
+    assert nested.wants_json(["imagine", "plan"]) is False
+    # An option value equal to a command name changes nothing.
+    assert nested.command_path(["--backend", "browser", "imagine", "plan"]) == "imagine plan"
+    assert nested.command_path(["--backend=browser", "imagine", "plan"]) == "imagine plan"
+    r = CliRunner().invoke(nested, ["--backend", "x", "browser", "plan", "cats"])
+    assert _envelope(r.stdout)["data"] == {"query": "cats"}
+
+
+def test_a_group_option_before_the_command_keeps_the_mode() -> None:
+    """``--backend mock health`` still reaches the JSON-by-default ``health``."""
+
+    @click.group(cls=_Cli)
+    @click.option("--backend")
+    def withopt(backend: str | None) -> None:
+        pass
+
+    withopt.add_command(health)
+    r = CliRunner().invoke(withopt, ["--backend", "mock", "health"])
+    assert _envelope(r.stdout)["ok"] is True
+
+
+def test_importing_the_envelope_stays_light() -> None:
+    """``import os_helper.envelope`` loads click, not requests or yaml."""
+    import subprocess
+    import sys
+
+    probe = "import sys, os_helper.envelope; print(sorted(m for m in ('requests', 'yaml', 'tqdm', 'dotenv', 'validators', 'psutil') if m in sys.modules))"
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True).stdout
+    assert out.strip() == "[]"

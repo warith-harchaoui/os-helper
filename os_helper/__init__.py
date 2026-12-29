@@ -15,7 +15,7 @@ A collection of cross-platform utility functions covering:
 Usage Example
 -------------
 >>> import os_helper as osh
->>> osh.verbosity(1)
+>>> _ = osh.verbosity(1)
 >>> if osh.unix():
 ...     osh.info("running on a Unix-based OS")
 >>> osh.info(osh.now_string("filename"))
@@ -31,120 +31,14 @@ Author
 Warith Harchaoui, Ph.D. — https://linkedin.com/in/warith-harchaoui/
 """
 
-__author__ = "Warith Harchaoui, Ph.D."
-__email__ = "warithmetics@deraison.ai"
+from __future__ import annotations
 
-from .config_utils import (
-    get_config,
-)
-from .gettext_utils import (
-    GUI_ENDONYMS,
-    GUI_FLAGS,
-    Catalog,
-    build_mo,
-    compile_catalogs,
-    extract_call_sites,
-    extract_sources,
-    language_candidates,
-    parse_po,
-    untranslated,
-    write_po,
-)
-from .hardware_utils import (
-    apple_chip_name,
-    apple_unified_memory_gb,
-    available_ram_gb,
-    cpu_count_logical,
-    cpu_count_physical,
-    cpu_model,
-    cpu_percent,
-    disk_usage_gb,
-    gpu_utilization_percent,
-    gpu_vendor,
-    gpus,
-    hardware_info,
-    platform_name,
-    ram_gb,
-)
-from .hash_utils import (
-    hash_string,
-    hashfile,
-    hashfolder,
-)
-from .i18n_utils import (
-    META_SECTION,
-    Locales,
-)
-from .logging_utils import (
-    check,
-    critical,
-    debug,
-    error,
-    info,
-    init_logging,
-    verbosity,
-    warning,
-)
-from .misc_utils import (
-    adaptive_chunk_size,
-    download_file,
-    folder_description,
-    format_size,
-    get_user_ip,
-    is_working_url,
-    now_string,
-    progress_bar,
-    sha256_file,
-    str2time,
-    time2str,
-    unzip_folder,
-    zip_folder,
-)
-from .path_utils import (
-    absolute2relative_path,
-    checkfile,
-    copyfile,
-    dir_exists,
-    file_exists,
-    folder_name_ext,
-    join,
-    make_directory,
-    path_without_home,
-    recursive_glob,
-    relative2absolute_path,
-    remove_directory,
-    remove_files,
-    size_file,
-)
-from .profile_utils import (
-    cpu_timer,
-    gpu_timer,
-    tic,
-    toc,
-    wall_timer,
-)
-from .prompts_utils import Prompts
-from .string_utils import (
-    asciistring,
-    emptystring,
-)
-from .system_utils import (
-    console_never_refuses_a_character,
-    get_nb_workers,
-    getpid,
-    linux,
-    macos,
-    openfile,
-    system,
-    unix,
-    windows,
-)
-from .temp_utils import (
-    make_temporary_directory,
-    temporary_filename,
-    temporary_folder,
-    temporary_remote_file,
-)
+import importlib
+from typing import TYPE_CHECKING, Any
+
+__author__ = "Warith Harchaoui, Ph.D."
+
+__email__ = "warithmetics@deraison.ai"
 
 __all__ = [
     # system_utils
@@ -248,3 +142,282 @@ __all__ = [
     "tic",
     "toc",
 ]
+
+# Each public name, and the submodule that defines it. A name loads its
+# submodule on first access (PEP 562): ``import os_helper.envelope`` or a CLI
+# that only logs no longer pays for requests, yaml, dotenv and validators.
+_LAZY: dict[str, str] = {
+    "Catalog": "gettext_utils",
+    "GUI_ENDONYMS": "gettext_utils",
+    "GUI_FLAGS": "gettext_utils",
+    "Locales": "i18n_utils",
+    "META_SECTION": "i18n_utils",
+    "Prompts": "prompts_utils",
+    "absolute2relative_path": "path_utils",
+    "adaptive_chunk_size": "misc_utils",
+    "apple_chip_name": "hardware_utils",
+    "apple_unified_memory_gb": "hardware_utils",
+    "asciistring": "string_utils",
+    "available_ram_gb": "hardware_utils",
+    "build_mo": "gettext_utils",
+    "check": "logging_utils",
+    "checkfile": "path_utils",
+    "compile_catalogs": "gettext_utils",
+    "console_never_refuses_a_character": "system_utils",
+    "copyfile": "path_utils",
+    "cpu_count_logical": "hardware_utils",
+    "cpu_count_physical": "hardware_utils",
+    "cpu_model": "hardware_utils",
+    "cpu_percent": "hardware_utils",
+    "cpu_timer": "profile_utils",
+    "critical": "logging_utils",
+    "debug": "logging_utils",
+    "dir_exists": "path_utils",
+    "disk_usage_gb": "hardware_utils",
+    "download_file": "misc_utils",
+    "emptystring": "string_utils",
+    "error": "logging_utils",
+    "extract_call_sites": "gettext_utils",
+    "extract_sources": "gettext_utils",
+    "file_exists": "path_utils",
+    "folder_description": "misc_utils",
+    "folder_name_ext": "path_utils",
+    "format_size": "misc_utils",
+    "get_config": "config_utils",
+    "get_nb_workers": "system_utils",
+    "get_user_ip": "misc_utils",
+    "getpid": "system_utils",
+    "gpu_timer": "profile_utils",
+    "gpu_utilization_percent": "hardware_utils",
+    "gpu_vendor": "hardware_utils",
+    "gpus": "hardware_utils",
+    "hardware_info": "hardware_utils",
+    "hash_string": "hash_utils",
+    "hashfile": "hash_utils",
+    "hashfolder": "hash_utils",
+    "info": "logging_utils",
+    "init_logging": "logging_utils",
+    "is_working_url": "misc_utils",
+    "join": "path_utils",
+    "language_candidates": "gettext_utils",
+    "linux": "system_utils",
+    "macos": "system_utils",
+    "make_directory": "path_utils",
+    "make_temporary_directory": "temp_utils",
+    "now_string": "misc_utils",
+    "openfile": "system_utils",
+    "parse_po": "gettext_utils",
+    "path_without_home": "path_utils",
+    "platform_name": "hardware_utils",
+    "progress_bar": "misc_utils",
+    "ram_gb": "hardware_utils",
+    "recursive_glob": "path_utils",
+    "relative2absolute_path": "path_utils",
+    "remove_directory": "path_utils",
+    "remove_files": "path_utils",
+    "sha256_file": "misc_utils",
+    "size_file": "path_utils",
+    "str2time": "misc_utils",
+    "system": "system_utils",
+    "temporary_filename": "temp_utils",
+    "temporary_folder": "temp_utils",
+    "temporary_remote_file": "temp_utils",
+    "tic": "profile_utils",
+    "time2str": "misc_utils",
+    "toc": "profile_utils",
+    "unix": "system_utils",
+    "untranslated": "gettext_utils",
+    "unzip_folder": "misc_utils",
+    "verbosity": "logging_utils",
+    "wall_timer": "profile_utils",
+    "warning": "logging_utils",
+    "windows": "system_utils",
+    "write_po": "gettext_utils",
+    "zip_folder": "misc_utils",
+}
+
+# The submodules ``import os_helper`` used to load eagerly, still reachable as
+# attributes (``osh.misc_utils``) for code written against that.
+_SUBMODULES: frozenset[str] = frozenset(
+    {
+        "config_utils",
+        "gettext_utils",
+        "hardware_utils",
+        "hash_utils",
+        "i18n_utils",
+        "logging_utils",
+        "misc_utils",
+        "path_utils",
+        "profile_utils",
+        "prompts_utils",
+        "string_utils",
+        "system_utils",
+        "temp_utils",
+    }
+)
+
+
+def __getattr__(name: str) -> Any:
+    """Load a public name, or an eager-era submodule, on first access.
+
+    Parameters
+    ----------
+    name : str
+        The attribute asked for on ``os_helper``.
+
+    Returns
+    -------
+    Any
+        The function, class or constant, cached in the module namespace so the
+        next lookup never comes back here.
+
+    Raises
+    ------
+    AttributeError
+        If ``os_helper`` exports no such name.
+
+    Examples
+    --------
+    >>> import os_helper as osh
+    >>> osh.format_size(2048)
+    '2.05 KB'
+    """
+    if name in _SUBMODULES:
+        return importlib.import_module(f".{name}", __name__)
+    module = _LAZY.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(f".{module}", __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    """List the module's names, the not-yet-loaded ones included.
+
+    Returns
+    -------
+    list of str
+        Sorted names, as ``dir(os_helper)`` showed them when every import was eager.
+
+    Examples
+    --------
+    >>> import os_helper as osh
+    >>> "download_file" in dir(osh)
+    True
+    """
+    return sorted(set(globals()) | set(_LAZY) | _SUBMODULES)
+
+
+if TYPE_CHECKING:  # type checkers and editors see the real imports
+    from .config_utils import (
+        get_config,
+    )
+    from .gettext_utils import (
+        GUI_ENDONYMS,
+        GUI_FLAGS,
+        Catalog,
+        build_mo,
+        compile_catalogs,
+        extract_call_sites,
+        extract_sources,
+        language_candidates,
+        parse_po,
+        untranslated,
+        write_po,
+    )
+    from .hardware_utils import (
+        apple_chip_name,
+        apple_unified_memory_gb,
+        available_ram_gb,
+        cpu_count_logical,
+        cpu_count_physical,
+        cpu_model,
+        cpu_percent,
+        disk_usage_gb,
+        gpu_utilization_percent,
+        gpu_vendor,
+        gpus,
+        hardware_info,
+        platform_name,
+        ram_gb,
+    )
+    from .hash_utils import (
+        hash_string,
+        hashfile,
+        hashfolder,
+    )
+    from .i18n_utils import (
+        META_SECTION,
+        Locales,
+    )
+    from .logging_utils import (
+        check,
+        critical,
+        debug,
+        error,
+        info,
+        init_logging,
+        verbosity,
+        warning,
+    )
+    from .misc_utils import (
+        adaptive_chunk_size,
+        download_file,
+        folder_description,
+        format_size,
+        get_user_ip,
+        is_working_url,
+        now_string,
+        progress_bar,
+        sha256_file,
+        str2time,
+        time2str,
+        unzip_folder,
+        zip_folder,
+    )
+    from .path_utils import (
+        absolute2relative_path,
+        checkfile,
+        copyfile,
+        dir_exists,
+        file_exists,
+        folder_name_ext,
+        join,
+        make_directory,
+        path_without_home,
+        recursive_glob,
+        relative2absolute_path,
+        remove_directory,
+        remove_files,
+        size_file,
+    )
+    from .profile_utils import (
+        cpu_timer,
+        gpu_timer,
+        tic,
+        toc,
+        wall_timer,
+    )
+    from .prompts_utils import Prompts
+    from .string_utils import (
+        asciistring,
+        emptystring,
+    )
+    from .system_utils import (
+        console_never_refuses_a_character,
+        get_nb_workers,
+        getpid,
+        linux,
+        macos,
+        openfile,
+        system,
+        unix,
+        windows,
+    )
+    from .temp_utils import (
+        make_temporary_directory,
+        temporary_filename,
+        temporary_folder,
+        temporary_remote_file,
+    )

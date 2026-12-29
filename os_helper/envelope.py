@@ -62,8 +62,10 @@ ANTICIPATED: tuple[type[BaseException], ...] = (OSError, ValueError, ImportError
 #: Exit code of an interrupted command: 128 + SIGINT.
 INTERRUPTED = 130
 
-# Key under which a group records, in ``ctx.meta``, whether JSON was asked for.
+# Keys under which a group records, in ``ctx.meta``, whether JSON was asked for
+# and which sub-command path the arguments name.
 _JSON_MODE = "os_helper.envelope.json"
+_COMMAND_PATH = "os_helper.envelope.path"
 
 
 def emit(data: object) -> None:
@@ -122,6 +124,38 @@ def _write(envelope: dict[str, object]) -> None:
     sys.stdout.write(json.dumps(envelope, ensure_ascii=False, indent=2, default=str) + "\n")
 
 
+def _takes_value(command: click.Command, flag: str) -> bool:
+    """Say whether ``flag`` is an option of ``command`` that reads the next argument.
+
+    Parameters
+    ----------
+    command : click.Command
+        The group or command whose options are searched.
+    flag : str
+        A raw argument starting with ``-``, without ``=value``.
+
+    Returns
+    -------
+    bool
+        ``True`` for an option such as ``--backend NAME``, ``False`` for a
+        flag, a counter or an option this command does not declare.
+
+    Examples
+    --------
+    >>> @click.group()
+    ... @click.option("--backend")
+    ... @click.option("-v", "--verbose", count=True)
+    ... def g(backend, verbose) -> None:
+    ...     pass
+    >>> _takes_value(g, "--backend"), _takes_value(g, "-v"), _takes_value(g, "--json")
+    (True, False, False)
+    """
+    for param in command.params:
+        if isinstance(param, click.Option) and flag in (*param.opts, *param.secondary_opts):
+            return not (param.is_flag or param.count)
+    return False
+
+
 def _fail_if_json(ctx: click.Context, kind: str, message: str) -> None:
     """Write the failed envelope, only when this invocation asked for JSON.
 
@@ -155,9 +189,11 @@ class Group(click.Group):
     ----------
     json_by_default : frozenset of str
         Sub-commands that print JSON with no option asked; the others switch
-        to JSON with ``--json``.
+        to JSON with ``--json``. A nested command is named by its full path,
+        ``"browser plan"``.
     exit_codes_on_failure : dict of str to int
-        Exit code of an anticipated failure, per sub-command, when it is not 1.
+        Exit code of an anticipated failure, per sub-command path, when it is
+        not 1.
         A yes/no check exits 0 for yes, 1 for no and 2 for a failure, as
         ``grep`` does, so it maps to 2 here.
 
@@ -166,12 +202,64 @@ class Group(click.Group):
     >>> class Cli(Group):
     ...     json_by_default = frozenset({"search"})
     ...     exit_codes_on_failure = {"valid": 2}
-    >>> Cli().wants_json(["search", "cats"]), Cli().wants_json(["list"])
+    >>> cli = Cli(commands=[click.Command("search"), click.Command("list")])
+    >>> cli.wants_json(["search", "cats"]), cli.wants_json(["list"])
     (True, False)
     """
 
     json_by_default: frozenset[str] = frozenset()
     exit_codes_on_failure: ClassVar[dict[str, int]] = {}
+
+    def command_path(self, args: list[str]) -> str:
+        """Name the sub-command the raw arguments reach, e.g. ``"browser plan"``.
+
+        The walk follows ``commands`` group by group and skips each option,
+        with its value when the option takes one, so neither ``--backend
+        health`` nor a word that happens to equal a command name elsewhere
+        changes the path.
+
+        Parameters
+        ----------
+        args : list of str
+            The arguments after the program name.
+
+        Returns
+        -------
+        str
+            The command names joined by spaces, ``""`` when none is named.
+
+        Examples
+        --------
+        >>> @click.group(cls=Group)
+        ... @click.option("--backend")
+        ... def g(backend) -> None:
+        ...     pass
+        >>> @g.group()
+        ... def browser() -> None:
+        ...     pass
+        >>> @browser.command()
+        ... @click.argument("query")
+        ... def plan(query) -> None:
+        ...     pass
+        >>> g.command_path(["--backend", "browser", "browser", "plan", "health"])
+        'browser plan'
+        """
+        words: list[str] = []
+        group: click.Command = self
+        rest = iter(args)
+        for arg in rest:
+            if arg == "--":
+                break
+            if arg.startswith("-"):
+                if "=" not in arg and _takes_value(group, arg):
+                    next(rest, None)  # the option's value, never a command name
+                continue
+            command = group.commands.get(arg) if isinstance(group, click.Group) else None
+            if command is None:
+                break  # an argument of the command reached so far
+            words.append(arg)
+            group = command
+        return " ".join(words)
 
     def wants_json(self, args: list[str]) -> bool:
         """Say whether the raw arguments ask for JSON.
@@ -187,15 +275,15 @@ class Group(click.Group):
         Returns
         -------
         bool
-            ``True`` when ``--json`` is present or a JSON-by-default
-            sub-command is named.
+            ``True`` when ``--json`` is present or the arguments reach a
+            JSON-by-default sub-command.
 
         Examples
         --------
         >>> Group().wants_json(["thing", "--json"])
         True
         """
-        return "--json" in args or any(a in self.json_by_default for a in args)
+        return "--json" in args or self.command_path(args) in self.json_by_default
 
     def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
         """Record the JSON mode, then parse as click does.
@@ -221,6 +309,7 @@ class Group(click.Group):
         """
         # The sub-command's own context does not exist yet when a failure has
         # to be written, so the mode is read from the raw arguments here.
+        ctx.meta[_COMMAND_PATH] = self.command_path(args)
         ctx.meta[_JSON_MODE] = self.wants_json(args)
         return super().parse_args(ctx, args)
 
@@ -279,5 +368,5 @@ class Group(click.Group):
             logger.debug("command failed", exc_info=True)
             _fail_if_json(ctx, type(exc).__name__, str(exc))
             failure = click.ClickException(f"{type(exc).__name__}: {exc}")
-            failure.exit_code = self.exit_codes_on_failure.get(ctx.invoked_subcommand or "", 1)
+            failure.exit_code = self.exit_codes_on_failure.get(ctx.meta.get(_COMMAND_PATH, ""), 1)
             raise failure from exc
