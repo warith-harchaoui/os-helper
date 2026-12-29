@@ -32,6 +32,13 @@ with three deliberate network exceptions named below.
 - "give me a temp file / scratch directory", "where should I put intermediates"
 - "hide my home directory in this output / path"
 
+**Processes, jobs and notifications**
+- "is another copy of this job running", "pgrep on Windows", "find the process running X"
+- "only one instance at a time", "lock file", "lower my priority", "be nice to the machine"
+- "run this every 45 minutes", "launchd / systemd timer / Task Scheduler", "start at login"
+- "notify me when it's done", "desktop notification without AppleScript"
+- "run this command with its arguments as a list", "keep the quotes on Windows"
+
 **Hashing and identity**
 - "hash this file / string / folder", "checksum", "fingerprint", "cache key"
 - "did this folder change", "are these two trees identical"

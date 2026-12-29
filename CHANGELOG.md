@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`notify()`** shows a desktop notification on macOS, Linux and Windows, with no AppleScript. It uses `terminal-notifier`, `notify-send` or a PowerShell toast, and writes the same text as one log line first. The text goes as arguments or environment variables, never pasted into a script. Without a notifier the log line stands alone. `OS_HELPER_NOTIFY=0` keeps it to the log. `notify_command()` returns the argv without running it.
+- **`schedule()` and `unschedule()`** run a command every few minutes and at login with the system's own scheduler: a launchd agent on macOS, a systemd user timer on Linux, a Task Scheduler task on Windows. The renderers (`launchd_plist`, `systemd_units`, `windows_task_script`), `scheduled_job_files` and `job_env` are public, so a caller tests what each system gets without installing anything.
+- **`processes_matching()`, `lower_priority()`, `file_lock()` and `try_lock()`.** The first is the `pgrep -f` of every system, through psutil. The second sets nice 10, or the below-normal class on Windows. The last two keep one copy of a job at a time, with `fcntl` on POSIX and `msvcrt` on Windows; the end of the process releases the lock, a killed one included.
+
+### Changed
+
+- **`system()` takes an argv list as well as a string.** A list reaches the program untouched. On Windows the string form strips one pair of quotes per token, so a `schtasks /TR` path holding a space lost the quotes it needs. The new `env=` sets the child's environment and `timeout=` kills a child that runs too long. The result also carries the exit status under `"code"`.
+
 ## [4.4.0] - 2026-12-29
 
 ### Added

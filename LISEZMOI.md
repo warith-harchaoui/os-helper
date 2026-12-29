@@ -69,7 +69,21 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   stdout/stderr capturés, vérifications optionnelles du code de sortie et de la
   sortie attendue), `openfile()` (ouvre avec l'application par défaut de l'OS),
   `getpid()`, `get_nb_workers()` (convention `n_jobs` de scikit-learn,
-  surchargeable via `NB_WORKERS`).
+  surchargeable via `NB_WORKERS`). `system()` prend une commande en texte ou sa
+  liste d'arguments ; une liste arrive au programme intacte, guillemets compris,
+  sous Windows aussi.
+- **Processus et verrous** : `processes_matching()` (le `pgrep -f` de tous les
+  systèmes), `lower_priority()` (nice 10, ou la classe inférieure à la normale
+  sous Windows), `file_lock()` / `try_lock()` (un seul exemplaire d'une tâche à la
+  fois, par `fcntl` ou `msvcrt`).
+- **Notifications de bureau** : `notify()` écrit une ligne dans le journal, puis
+  l'affiche avec `terminal-notifier` sous macOS, `notify-send` sous Linux ou une
+  notification PowerShell sous Windows, sans AppleScript. `OS_HELPER_NOTIFY=0`
+  s'en tient au journal.
+- **Tâches planifiées** : `schedule()` / `unschedule()` lancent une commande toutes
+  les quelques minutes et à l'ouverture de session avec le planificateur du
+  système : un agent launchd, un minuteur systemd de l'utilisateur ou une tâche
+  du Planificateur. `job_env()` donne à la tâche le `PATH` du shell qui l'installe.
 - **Chemins** : `join()`, `folder_name_ext()` (découpe sur le dernier point
   seulement, donc `archive.tar.gz` se décompose en `archive.tar` + `gz`,
   jamais réduit à une seule extension multi-parties, alors que `.bashrc` reste

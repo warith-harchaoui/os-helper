@@ -37,7 +37,8 @@ import sys
 
 # We use ``Popen`` directly (rather than ``subprocess.run``) so callers get
 # both captured stdout and stderr back as a dict without extra plumbing.
-from subprocess import PIPE, Popen
+from collections.abc import Mapping, Sequence
+from subprocess import PIPE, Popen, TimeoutExpired
 
 from .path_utils import dir_exists, file_exists
 from .string_utils import emptystring
@@ -185,22 +186,30 @@ def _strip_shell_quotes(token: str) -> str:
 
 
 def system(
-    cmd: str,
+    cmd: str | Sequence[str],
     expected_output: str = "",
     check_exitcode: bool = True,
     check_empty: bool = False,
+    *,
+    env: Mapping[str, str] | None = None,
+    timeout: float | None = None,
 ) -> dict:
     """
-    Run a shell-style command via ``subprocess`` and capture its output.
+    Run a command via ``subprocess`` and capture its output.
 
-    The command string is parsed with :func:`shlex.split` and executed without
-    spawning an actual shell (``shell=False``), which avoids shell-injection
-    pitfalls while still accepting a familiar command string.
+    A string is parsed with :func:`shlex.split` and executed without spawning
+    an actual shell (``shell=False``), which avoids shell-injection pitfalls
+    while still accepting a familiar command string. A list is the argv
+    itself and goes to the process untouched: no split, no quote removal, so
+    an argument that must keep its quotes (``schtasks /TR "C:\\a b\\job.cmd"``)
+    or that holds a space reaches the program exactly as written, on Windows
+    too.
 
     Parameters
     ----------
-    cmd : str
-        Command line to execute (e.g., ``"ffmpeg -i in.mp4 out.mp3"``).
+    cmd : str or sequence of str
+        Command line to execute (e.g., ``"ffmpeg -i in.mp4 out.mp3"``), or its
+        argv (``["ffmpeg", "-i", "in.mp4", "out.mp3"]``).
     expected_output : str, optional
         If non-empty, a file or directory path expected to be present once
         the command completes successfully.
@@ -209,18 +218,28 @@ def system(
     check_empty : bool, optional
         If True, also assert that ``expected_output`` is non-empty (file size
         > 0 / directory not empty).
+    env : mapping, optional
+        The child's whole environment; by default it inherits this process's.
+        Passing text through the environment rather than the argv keeps it out
+        of any script the child interprets.
+    timeout : float, optional
+        Seconds before the child is killed and :class:`subprocess.TimeoutExpired`
+        raised; by default the call waits as long as the child runs.
 
     Returns
     -------
     dict
-        ``{"out": <stdout as str>, "err": <stderr as str>}``.
+        ``{"out": <stdout as str>, "err": <stderr as str>, "code": <exit status>}``.
 
     Raises
     ------
     AssertionError
         If the exit code check or the expected-output check fails.
+    subprocess.TimeoutExpired
+        If *timeout* passes first; the child is killed before this is raised.
     """
-    logger.info(f"Executing system command: {cmd}")
+    shown = cmd if isinstance(cmd, str) else shlex.join(list(cmd))
+    logger.info(f"Executing system command: {shown}")
 
     # ``shlex.split`` turns the string into an argv list; combined with
     # ``shell=False`` below this sidesteps shell-injection entirely.
@@ -234,14 +253,25 @@ def system(
     # processing entirely (Windows command lines have no such escape
     # convention), at the cost of leaving the grouping quote characters in
     # place, so we strip one matching pair off each token ourselves.
-    if windows():
+    if not isinstance(cmd, str):
+        args = [str(a) for a in cmd]
+    elif windows():
         args = [_strip_shell_quotes(tok) for tok in shlex.split(cmd, posix=False)]
     else:
         args = shlex.split(cmd)
-    proc = Popen(args, stdout=PIPE, stderr=PIPE, shell=False)
+    proc = Popen(
+        args, stdout=PIPE, stderr=PIPE, shell=False, env=dict(env) if env is not None else None
+    )
     # ``communicate`` blocks until completion and drains both pipes, avoiding
     # the classic deadlock where a full pipe buffer stalls the child.
-    out_bytes, err_bytes = proc.communicate()
+    try:
+        out_bytes, err_bytes = (
+            proc.communicate() if timeout is None else proc.communicate(timeout=timeout)
+        )
+    except TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        raise
 
     # Decode leniently: external tools may emit non-UTF-8 bytes, and we would
     # rather surface replacement characters than raise mid-capture.
@@ -250,7 +280,7 @@ def system(
 
     # Optional hard gate on the process exit status.
     if check_exitcode:
-        assert proc.returncode == 0, f"Command '{cmd}' failed with exit code {proc.returncode}"
+        assert proc.returncode == 0, f"Command '{shown}' failed with exit code {proc.returncode}"
 
     # When the caller names an expected artefact, verify it actually landed on
     # disk (as a file or a directory) before declaring success.
@@ -260,7 +290,7 @@ def system(
     ):
         raise AssertionError(f"Expected output '{expected_output}' does not exist or is empty.")
 
-    return {"out": out_str, "err": err_str}
+    return {"out": out_str, "err": err_str, "code": proc.returncode}
 
 
 def openfile(filename: str) -> None:

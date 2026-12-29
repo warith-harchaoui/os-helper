@@ -65,7 +65,19 @@ dependency, pure-Python across macOS / Linux / Windows.
 - **Process and command execution**: `system()` (shell-free `subprocess`, captured
   stdout/stderr, optional exit-code and expected-output checks), `openfile()`
   (open with the OS default app), `getpid()`, `get_nb_workers()` (scikit-learn
-  `n_jobs` convention, `NB_WORKERS`-overridable).
+  `n_jobs` convention, `NB_WORKERS`-overridable). `system()` takes a command
+  string or its argv list; a list reaches the program untouched, quotes
+  included, on Windows too.
+- **Processes and locks**: `processes_matching()` (the cross-platform `pgrep -f`),
+  `lower_priority()` (nice 10, or the below-normal class on Windows),
+  `file_lock()` / `try_lock()` (one copy of a job at a time, `fcntl` or `msvcrt`).
+- **Desktop notifications**: `notify()` logs a line, then shows it with
+  `terminal-notifier` on macOS, `notify-send` on Linux or a PowerShell toast on
+  Windows, with no AppleScript. `OS_HELPER_NOTIFY=0` keeps it to the log.
+- **Scheduled jobs**: `schedule()` / `unschedule()` run a command every few minutes
+  and at login with the system's own scheduler: a launchd agent, a systemd user
+  timer or a Task Scheduler task. `job_env()` hands the job the installing
+  shell's `PATH`.
 - **Paths**: `join()`, `folder_name_ext()` (splits on the last dot only, so
   `archive.tar.gz` decomposes as `archive.tar` + `gz`, never collapsed to one
   multi-part extension, while `.bashrc` stays a bare name),

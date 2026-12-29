@@ -5,9 +5,9 @@ description: >-
   every other AI Helpers package builds on. Covers file/dir existence, globbing,
   copy/remove/mkdir, temp files and folders, zip, path splitting, SHA hashing of
   strings/files/folders, hardware and OS probing (CPU, RAM, GPU, Apple chip),
-  worker-count sizing, wall/CPU/GPU timers, byte- and duration-formatting, URL
-  liveness checks, file download, YAML/JSON config loading, and structured
-  logging. Use when a task needs to inspect the machine ("how much RAM", "which
+  wall/CPU/GPU timers, byte- and duration-formatting, URL
+  liveness checks, file download, YAML/JSON config loading, notifications,
+  scheduled jobs, locks, logging. Use when a task needs to inspect the machine ("how much RAM", "which
   GPU", "how many workers"), hash or compare files, build a safe temp path, walk
   or clean a directory tree, format sizes or durations, check whether a URL is
   alive, download a file, or load a config. Fires on `import os_helper as osh`,
