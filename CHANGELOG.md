@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-29
+
+### Changed (breaking)
+
+- **One hash engine on every machine.** `hash_string()`, `hashfile()` and `hashfolder()` used RIPEMD-160 where OpenSSL offered it and BLAKE2b elsewhere, so one text had two digests depending on the machine, against the "stable cross-platform" the README promised. They now always use BLAKE2b cut to 20 bytes, built into every CPython. A digest computed by 4.x on a machine with RIPEMD-160 changes: `hash_string("hello")` was `108f07b8…` and is now `b5531c70…`. Caches keyed on these digests are rebuilt once.
+
+### Added
+
+- **`hash_string(algorithm=...)` and `hash_bytes()`** give a digest by its `hashlib` name (`"sha256"`, `"sha1"`, `"md5"`…), for a fingerprint another system stores or publishes. `hash_bytes()` hashes raw bytes, `hash_string()` hashes text as UTF-8. A SHAKE function is refused: its digest has no length of its own.
+- **`http_request()`** sends one HTTP request with the standard library alone and returns an `HttpResponse` (`status`, `body`, `headers`, `url`, `.ok`, `.text`, `.json()`, `.raise_for_status()`). An error status is returned as an answer; only a missing answer (refused connection, timeout, unknown host) raises `OSError`. It sends `User-Agent: os-helper/<version>` and opens only `http://` or `https://`. It makes one attempt: pacing belongs to the caller.
+- **`start_process()` and `stop_process()`** run a server or an engine in the background, its stdout and stderr appended to a log file (the null device without one). They stop it with terminate, then kill after a grace period.
+- **`which()`** gives a program's path on `PATH`, or `None`.
+- **`copy_directory()`** copies a whole tree. An existing destination is an error unless `overwrite=True`, which replaces it; a destination inside the source is refused.
+- **`system(cwd=...)`** runs the command in a given folder.
+
+### Fixed
+
+- `test_no_personal_paths` flagged the hostile arguments of the `system()` quoting tests (a home shortcut, a Windows profile folder) as personal paths. They are strings under test, now listed as an exception with that reason.
+
 ### Added
 
 - **`notify()`** shows a desktop notification on macOS, Linux and Windows, with no AppleScript. It uses `terminal-notifier`, `notify-send` or a PowerShell toast, and writes the same text as one log line first. The text goes as arguments or environment variables, never pasted into a script. Without a notifier the log line stands alone. `OS_HELPER_NOTIFY=0` keeps it to the log. `notify_command()` returns the argv without running it.

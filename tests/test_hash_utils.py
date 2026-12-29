@@ -20,20 +20,39 @@ import pytest
 from os_helper import hash_utils as hu
 
 
-def test_hash_engine_prefers_ripemd160_falls_back_to_blake2b(
+def test_hash_engine_is_blake2b_160_whatever_openssl_offers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The engine used to be RIPEMD-160 where OpenSSL offered it and BLAKE2b
+    # elsewhere, so one text had two digests depending on the machine. Taking
+    # ripemd160 away from hashlib must now change nothing.
+    before = hu.hash_string("hello")
     engine = hu._hash_engine()
-    assert engine.digest_size == 20  # 40 hex chars, whichever algorithm won
+    assert engine.name == "blake2b"
+    assert engine.digest_size == 20
 
-    # Force the RIPEMD-160-disabled path (e.g. OpenSSL 3 legacy provider off).
-    def _no_ripemd(name):
-        raise ValueError("unsupported hash type ripemd160")
+    def _no_ripemd(name, *args, **kwargs):
+        raise ValueError(f"unsupported hash type {name}")
 
     monkeypatch.setattr(hu.hashlib, "new", _no_ripemd)
-    fallback = hu._hash_engine()
-    assert fallback.digest_size == 20
-    assert fallback.name == "blake2b"
+    assert hu.hash_string("hello") == before
+    # The digest any machine gives, pinned.
+    assert before == "b5531c7037f06c9f2947132a6a77202c308e8939"
+
+
+def test_hash_string_and_bytes_take_a_named_algorithm() -> None:
+    import hashlib
+
+    assert hu.hash_string("hello", algorithm="sha256") == hashlib.sha256(b"hello").hexdigest()
+    assert (
+        hu.hash_bytes(b"\x00\xff", algorithm="sha256", size=16)
+        == (hashlib.sha256(b"\x00\xff").hexdigest()[:16])
+    )
+    assert hu.hash_bytes(b"hello") == hu.hash_string("hello")
+    with pytest.raises(ValueError, match="not a hashlib algorithm"):
+        hu.hash_string("hello", algorithm="no-such-hash")
+    with pytest.raises(ValueError, match="extendable-output"):
+        hu.hash_bytes(b"hello", algorithm="shake_128")
 
 
 def test_hash_string_truncation_and_padding() -> None:
@@ -174,7 +193,7 @@ def test_hashfolder_refuses_to_fingerprint_what_it_cannot_walk(tmp_path) -> None
     a_file = tmp_path / "plain.txt"
     a_file.write_text("not a folder")
 
-    # All three used to return hashlib ripemd160(b"") -- one constant standing
+    # All three used to return the digest of b"" -- one constant standing
     # in for three different situations, which is why "have these two folders
     # diverged" answered "no" when neither of them existed.
     with pytest.raises(FileNotFoundError):

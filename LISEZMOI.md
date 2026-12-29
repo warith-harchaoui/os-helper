@@ -80,7 +80,16 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
 - **Processus et verrous** : `processes_matching()` (le `pgrep -f` de tous les
   systèmes), `lower_priority()` (nice 10, ou la classe inférieure à la normale
   sous Windows), `file_lock()` / `try_lock()` (un seul exemplaire d'une tâche à la
-  fois, par `fcntl` ou `msvcrt`).
+  fois, par `fcntl` ou `msvcrt`), `start_process()` / `stop_process()` (un
+  serveur ou un moteur laissé en arrière-plan, sa sortie dans un fichier
+  journal, arrêté par terminate puis kill), `which()` (le chemin du programme
+  dans le `PATH`, ou `None`). `system(cwd=...)` lance une commande dans un
+  dossier donné.
+- **Requêtes HTTP** : `http_request()` envoie une requête (un corps `json=`,
+  des octets `data=`, toute méthode) avec la seule bibliothèque standard. Elle
+  rend un `HttpResponse` (`status`, `body`, `headers`, `.json()`, `.ok`). Un
+  404 revient comme une réponse ; seule l'absence de réponse lève `OSError`.
+  Elle ne réessaie jamais : l'appelant espace lui-même ses requêtes.
 - **Notifications de bureau** : `notify()` écrit une ligne dans le journal, puis
   l'affiche avec `terminal-notifier` sous macOS, `notify-send` sous Linux ou une
   notification PowerShell sous Windows, sans AppleScript. `OS_HELPER_NOTIFY=0`
@@ -95,16 +104,19 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   un simple nom), `absolute2relative_path()`,
   `relative2absolute_path()`, `path_without_home()`, `recursive_glob()`.
 - **Fichiers et répertoires** : `file_exists()`, `dir_exists()` (avec contrôle de
-  vacuité), `size_file()`, `checkfile()`, `copyfile()`, `make_directory()`,
-  `remove_directory()`, `remove_files()` (lot best-effort).
+  vacuité), `size_file()`, `checkfile()`, `copyfile()`, `copy_directory()`
+  (une arborescence entière, `overwrite=True` pour la remplacer),
+  `make_directory()`, `remove_directory()`, `remove_files()` (lot best-effort).
 - **Ressources temporaires** : `temporary_filename()` (géré par contexte,
   répertoire cible optionnel), `temporary_folder()`, `make_temporary_directory()`
   (persistant, nettoyage à la charge de l'appelant), `temporary_remote_file()`
   (transfert vers S3/GCS/SFTP/n'importe où avec nettoyage distant garanti).
-- **Hachage** : `hash_string()`, `hashfile()`, `hashfolder()` (RIPEMD-160 si
-  disponible, repli sur BLAKE2b ; empreintes hex stables de 40 caractères,
-  multi-plateformes), plus `sha256_file()` pour le SHA-256 que publie un miroir
-  de modèles ou un fichier de sommes de contrôle.
+- **Hachage** : `hash_string()`, `hash_bytes()`, `hashfile()`, `hashfolder()`
+  (BLAKE2b réduit à 40 caractères hexadécimaux, la même empreinte sur toutes
+  les machines depuis la 5.0.0), plus `sha256_file()` pour le SHA-256 que
+  publie un miroir de modèles ou un fichier de sommes de contrôle.
+  `hash_string()` et `hash_bytes()` acceptent `algorithm="sha256"` (tout nom de
+  `hashlib`) pour une empreinte qu'un autre système conserve.
 - **Chargement de configuration** : `get_config()` avec un ordre de repli
   déterministe : fichier JSON/YAML (ou dossier) → fichiers `.env` →
   environnement du processus. `allow_ambient_env=False` réduit cette dernière

@@ -96,8 +96,8 @@ de localhost.
 
 ### Le hachage n'est pas fait pour les mots de passe
 
-`hash_string` / `hashfile` / `hashfolder` utilisent RIPEMD-160 (repli sur
-BLAKE2b) pour du **hachage de contenu** : déduplication, contrôles
+`hash_string` / `hashfile` / `hashfolder` utilisent BLAKE2b, réduit à
+160 bits, pour du **hachage de contenu** : déduplication, contrôles
 d'intégrité, identifiants stables. Il n'y a ni salage ni étirement de clé
 (pas d'équivalent bcrypt/argon2/scrypt). Ne les utilisez pas pour stocker ou
 vérifier des mots de passe.

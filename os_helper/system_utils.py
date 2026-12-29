@@ -494,6 +494,7 @@ def system(
     timeout: float | None = None,
     values: Mapping[str, object] | None = None,
     stdin: str | bytes | None = None,
+    cwd: str | os.PathLike[str] | None = None,
 ) -> dict:
     """
     Run a program, never through a shell, and capture its output.
@@ -544,6 +545,10 @@ def system(
         Data written to the child's standard input (``str`` as UTF-8), e.g. an
         SVG piped into ``rsvg-convert``. Without it the child reads an empty
         input, so a program that waits for a keypress never hangs the caller.
+    cwd : str or path, optional
+        The directory the child starts in; by default this process's own.
+        A ``git`` or ``make`` call names its repository this way rather than
+        through ``os.chdir``, which would move every thread of the caller.
 
     Returns
     -------
@@ -594,6 +599,7 @@ def system(
             stderr=PIPE,
             shell=False,
             env=dict(env) if env is not None else None,
+            cwd=cwd,
         )
     except FileNotFoundError as exc:
         raise FileNotFoundError(

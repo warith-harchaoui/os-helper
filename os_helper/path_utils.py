@@ -456,6 +456,58 @@ def copyfile(source: str, destination: str) -> None:
     logger.info(f"Copied '{source}' to '{destination_abs}' successfully.")
 
 
+def copy_directory(source: str, destination: str, *, overwrite: bool = False) -> None:
+    """
+    Copy the folder ``source`` and everything under it to ``destination``.
+
+    Files keep their metadata (``shutil.copy2``); symbolic links are copied
+    as links.
+
+    Parameters
+    ----------
+    source : str
+        The folder to copy (must exist).
+    destination : str
+        The folder to create.
+    overwrite : bool, optional
+        If True, an existing ``destination`` is removed first, so the copy
+        holds exactly what ``source`` holds. If False (default), an existing
+        ``destination`` is an error rather than a silent merge.
+
+    Raises
+    ------
+    NotADirectoryError
+        If ``source`` is not a folder.
+    FileExistsError
+        If ``destination`` exists and ``overwrite`` is False.
+    ValueError
+        If ``destination`` lies inside ``source``, a copy that would never end.
+
+    Example
+    -------
+    >>> copy_directory("templates", "site/templates", overwrite=True)  # doctest: +SKIP
+    """
+    source_abs = relative2absolute_path(source)
+    destination_abs = relative2absolute_path(destination)
+    if not dir_exists(source_abs):
+        raise NotADirectoryError(f"copy_directory(): '{source}' is not a folder.")
+    inside = os.path.commonpath([source_abs, destination_abs]) == source_abs
+    if inside:
+        raise ValueError(f"copy_directory(): '{destination}' lies inside '{source}'.")
+    if os.path.lexists(destination_abs):
+        if not overwrite:
+            raise FileExistsError(
+                f"copy_directory(): '{destination}' exists; pass overwrite=True to replace it."
+            )
+        if os.path.isdir(destination_abs) and not os.path.islink(destination_abs):
+            remove_directory(destination_abs)
+        else:
+            os.remove(destination_abs)
+    make_directory(os.path.dirname(destination_abs))
+    shutil.copytree(source_abs, destination_abs, symlinks=True)
+    logger.info(f"Copied folder '{source}' to '{destination_abs}'.")
+
+
 def remove_directory(folder_path: str) -> None:
     """
     Remove a directory and all its contents.

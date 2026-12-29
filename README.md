@@ -74,7 +74,16 @@ dependency, pure-Python across macOS / Linux / Windows.
   (POSIX, or the Windows C runtime's), each the inverse of the other.
 - **Processes and locks**: `processes_matching()` (the cross-platform `pgrep -f`),
   `lower_priority()` (nice 10, or the below-normal class on Windows),
-  `file_lock()` / `try_lock()` (one copy of a job at a time, `fcntl` or `msvcrt`).
+  `file_lock()` / `try_lock()` (one copy of a job at a time, `fcntl` or `msvcrt`),
+  `start_process()` / `stop_process()` (a server or an engine left running in
+  the background, its output in a log file, stopped by terminate then kill),
+  `which()` (the program's path on `PATH`, or `None`). `system(cwd=...)` runs a
+  command in a given folder.
+- **HTTP requests**: `http_request()` sends one request (a `json=` body, raw
+  `data=`, any method) with the standard library alone and returns an
+  `HttpResponse` (`status`, `body`, `headers`, `.json()`, `.ok`). A 404 comes
+  back as an answer; only a missing answer raises `OSError`. It never retries:
+  the caller paces its own requests.
 - **Desktop notifications**: `notify()` logs a line, then shows it with
   `terminal-notifier` on macOS, `notify-send` on Linux or a PowerShell toast on
   Windows, with no AppleScript. `OS_HELPER_NOTIFY=0` keeps it to the log.
@@ -88,15 +97,18 @@ dependency, pure-Python across macOS / Linux / Windows.
   `absolute2relative_path()`, `relative2absolute_path()`,
   `path_without_home()`, `recursive_glob()`.
 - **Files and directories**: `file_exists()`, `dir_exists()` (with emptiness
-  checks), `size_file()`, `checkfile()`, `copyfile()`, `make_directory()`,
+  checks), `size_file()`, `checkfile()`, `copyfile()`, `copy_directory()`
+  (a whole tree, `overwrite=True` to replace), `make_directory()`,
   `remove_directory()`, `remove_files()` (best-effort batch).
 - **Temporary resources**: `temporary_filename()` (context-managed, optional
   target directory), `temporary_folder()`, `make_temporary_directory()`
   (persistent, caller-owned cleanup), `temporary_remote_file()` (stage to
   S3/GCS/SFTP/anywhere with guaranteed remote cleanup).
-- **Hashing**: `hash_string()`, `hashfile()`, `hashfolder()` (RIPEMD-160 when
-  available, BLAKE2b fallback; stable 40-char hex digests cross-platform), plus
-  `sha256_file()` for the SHA-256 a model mirror or a checksum file publishes.
+- **Hashing**: `hash_string()`, `hash_bytes()`, `hashfile()`, `hashfolder()`
+  (BLAKE2b cut to 40 hex characters, the same digest on every machine since
+  5.0.0), plus `sha256_file()` for the SHA-256 a model mirror or a checksum
+  file publishes. `hash_string()` and `hash_bytes()` take `algorithm="sha256"`
+  (any `hashlib` name) for a digest another system stores.
 - **Configuration loading**: `get_config()` with a deterministic fallback order,
   JSON/YAML file (or folder), then `.env` files, then process environment.
   `allow_ambient_env=False` drops that last step down to the named `.env`

@@ -87,8 +87,7 @@ exposing it beyond localhost.
 
 ### Hashing is not for passwords
 
-`hash_string` / `hashfile` / `hashfolder` use RIPEMD-160 (falling back to
-BLAKE2b) for **content hashing**: deduplication, integrity checks, stable
+`hash_string` / `hashfile` / `hashfolder` use BLAKE2b, cut to 160 bits, for **content hashing**: deduplication, integrity checks, stable
 identifiers. There is no salting and no key-stretching (no bcrypt/argon2/
 scrypt equivalent). Don't use them to store or verify passwords.
 

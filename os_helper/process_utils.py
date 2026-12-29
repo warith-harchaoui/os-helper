@@ -30,12 +30,15 @@ import logging
 import os
 import random
 import re
+import shutil
+import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import IO
 
-from .system_utils import windows
+from .path_utils import make_directory
+from .system_utils import command_line, windows
 
 logger = logging.getLogger(__name__)
 
@@ -147,3 +150,138 @@ def file_lock(path: str, *, wait_s: float = 0.0) -> Iterator[bool]:
             time.sleep(random.uniform(*_LOCK_POLL_S))
             held = try_lock(fh)
         yield held
+
+
+def which(program: str) -> str | None:
+    """The full path of *program* on ``PATH``, or None when it is not installed.
+
+    The ``which`` of every system: on Windows it also tries ``PATHEXT``
+    (``.exe``, ``.cmd``…), so ``which("git")`` finds ``git.exe``.
+
+    Parameters
+    ----------
+    program : str
+        A program name, or a path to check for an executable file.
+
+    Returns
+    -------
+    str or None
+        The path that would run, or None.
+
+    Examples
+    --------
+    >>> which("python-that-does-not-exist") is None
+    True
+    """
+    return shutil.which(program)
+
+
+def start_process(
+    argv: Sequence[str | os.PathLike[str]],
+    *,
+    log: str | os.PathLike[str] | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.Popen[bytes]:
+    """Start a long-running program in the background and return at once.
+
+    :func:`os_helper.system` waits for its child; a server, a watcher or an
+    engine that serves until stopped needs this one instead. No shell runs:
+    each element of *argv* reaches the program as one argument.
+
+    Parameters
+    ----------
+    argv : sequence of str or path
+        The program and its arguments.
+    log : str or path, optional
+        A file that receives the child's stdout and stderr, appended to, its
+        folder created. Without it both go to the null device, so a chatty
+        child never fills a pipe nobody reads.
+    cwd : str or path, optional
+        The directory the child starts in.
+    env : mapping, optional
+        The child's whole environment; by default it inherits this process's.
+
+    Returns
+    -------
+    subprocess.Popen
+        The running child. ``poll()`` tells whether it still runs;
+        :func:`stop_process` stops it.
+
+    Raises
+    ------
+    ValueError
+        If *argv* is empty.
+    FileNotFoundError
+        If the program is not found; the message names it.
+
+    Examples
+    --------
+    >>> import sys
+    >>> child = start_process([sys.executable, "-c", "import time; time.sleep(30)"])
+    >>> child.poll() is None
+    True
+    >>> stop_process(child, grace=5) != 0
+    True
+    """
+    args = [os.fspath(a) for a in argv]
+    if not args:
+        raise ValueError("start_process(): empty command")
+    logger.info(f"Starting background process: {command_line(args)}")
+    try:
+        if log is None:
+            return subprocess.Popen(
+                args,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                cwd=cwd,
+                env=dict(env) if env is not None else None,
+            )
+        folder = os.path.dirname(os.path.abspath(log))
+        make_directory(folder)
+        # The child keeps its own copy of the descriptor, so closing ours
+        # once it has started leaves its output flowing into the file.
+        with open(log, "ab") as sink:
+            return subprocess.Popen(
+                args,
+                stdin=subprocess.DEVNULL,
+                stdout=sink,
+                stderr=subprocess.STDOUT,
+                cwd=cwd,
+                env=dict(env) if env is not None else None,
+            )
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"start_process(): program {args[0]!r} not found (check PATH or the path)"
+        ) from exc
+
+
+def stop_process(process: subprocess.Popen[bytes], *, grace: float = 30.0) -> int:
+    """Stop a child started by :func:`start_process`, politely first.
+
+    The child gets a terminate signal (``SIGTERM``, or ``TerminateProcess``
+    on Windows) and *grace* seconds to exit; past that it is killed. A child
+    that has already exited is left alone.
+
+    Parameters
+    ----------
+    process : subprocess.Popen
+        The child.
+    grace : float, optional
+        Seconds between the polite request and the kill (default 30).
+
+    Returns
+    -------
+    int
+        The child's exit status (negative for a signal on POSIX).
+    """
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            logger.warning(f"Process {process.pid} ignored terminate for {grace:g} s; killing it.")
+            process.kill()
+            process.wait()
+    return int(process.returncode)

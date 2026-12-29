@@ -58,6 +58,12 @@ __all__ = [
     "lower_priority",
     "try_lock",
     "file_lock",
+    "which",
+    "start_process",
+    "stop_process",
+    # http_utils
+    "http_request",
+    "HttpResponse",
     # notify_utils
     "notify",
     "notify_command",
@@ -109,6 +115,7 @@ __all__ = [
     "size_file",
     "checkfile",
     "copyfile",
+    "copy_directory",
     "remove_directory",
     "remove_files",
     "make_directory",
@@ -116,6 +123,7 @@ __all__ = [
     "folder_name_ext",
     # hash_utils
     "hash_string",
+    "hash_bytes",
     "hashfile",
     "hashfolder",
     # gettext_utils
@@ -167,6 +175,7 @@ __all__ = [
 # that only logs no longer pays for requests, yaml, dotenv and validators.
 _LAZY: dict[str, str] = {
     "Catalog": "gettext_utils",
+    "HttpResponse": "http_utils",
     "GUI_ENDONYMS": "gettext_utils",
     "GUI_FLAGS": "gettext_utils",
     "Locales": "i18n_utils",
@@ -184,6 +193,7 @@ _LAZY: dict[str, str] = {
     "compile_catalogs": "gettext_utils",
     "command_line": "system_utils",
     "console_never_refuses_a_character": "system_utils",
+    "copy_directory": "path_utils",
     "copyfile": "path_utils",
     "cpu_count_logical": "hardware_utils",
     "cpu_count_physical": "hardware_utils",
@@ -213,9 +223,11 @@ _LAZY: dict[str, str] = {
     "gpu_vendor": "hardware_utils",
     "gpus": "hardware_utils",
     "hardware_info": "hardware_utils",
+    "hash_bytes": "hash_utils",
     "hash_string": "hash_utils",
     "hashfile": "hash_utils",
     "hashfolder": "hash_utils",
+    "http_request": "http_utils",
     "info": "logging_utils",
     "init_logging": "logging_utils",
     "is_working_url": "misc_utils",
@@ -246,6 +258,8 @@ _LAZY: dict[str, str] = {
     "schedule": "scheduler_utils",
     "scheduled_job_files": "scheduler_utils",
     "sha256_file": "misc_utils",
+    "start_process": "process_utils",
+    "stop_process": "process_utils",
     "size_file": "path_utils",
     "split_command": "system_utils",
     "str2time": "misc_utils",
@@ -265,6 +279,7 @@ _LAZY: dict[str, str] = {
     "verbosity": "logging_utils",
     "wall_timer": "profile_utils",
     "warning": "logging_utils",
+    "which": "process_utils",
     "windows": "system_utils",
     "windows_task_script": "scheduler_utils",
     "write_po": "gettext_utils",
@@ -381,10 +396,12 @@ if TYPE_CHECKING:  # type checkers and editors see the real imports
         ram_gb,
     )
     from .hash_utils import (
+        hash_bytes,
         hash_string,
         hashfile,
         hashfolder,
     )
+    from .http_utils import HttpResponse, http_request
     from .i18n_utils import (
         META_SECTION,
         Locales,
@@ -418,6 +435,7 @@ if TYPE_CHECKING:  # type checkers and editors see the real imports
     from .path_utils import (
         absolute2relative_path,
         checkfile,
+        copy_directory,
         copyfile,
         dir_exists,
         file_exists,
@@ -431,7 +449,15 @@ if TYPE_CHECKING:  # type checkers and editors see the real imports
         remove_files,
         size_file,
     )
-    from .process_utils import file_lock, lower_priority, processes_matching, try_lock
+    from .process_utils import (
+        file_lock,
+        lower_priority,
+        processes_matching,
+        start_process,
+        stop_process,
+        try_lock,
+        which,
+    )
     from .profile_utils import (
         cpu_timer,
         gpu_timer,

@@ -97,6 +97,11 @@ EXCEPTIONS: list[tuple[str, str, str]] = [
         r"[A-Za-z]:\\(?:hostedtoolcache|Users\\runneradmin|report\.pdf)\S*",
         "Windows paths as a GitHub runner spells them: the tests drive the Windows branch on any OS",
     ),
+    (
+        "tests/test_system_*.py",
+        r"~/x|'?[A-Za-z]:\\+(?:Program Files|Users\\+Zoé)\S*",
+        "hostile arguments system() must deliver byte for byte: strings under test, not paths",
+    ),
 ]
 
 TEXT_SUFFIXES = {

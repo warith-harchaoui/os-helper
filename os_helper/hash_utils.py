@@ -9,10 +9,14 @@ fingerprints instead of full bytes), have these two folders diverged
 (compare their folder hash), and can I use a file's own content as its cache
 key (a name that never needs inventing and never goes stale).
 
-:func:`hash_string`, :func:`hashfile`, and :func:`hashfolder` compute that
-fingerprint with RIPEMD-160 (BLAKE2b as a fallback where RIPEMD-160 is
-unavailable), always as a 40-character hex string regardless of which engine
-ran. This is content hashing, not password hashing: there is no salting and
+:func:`hash_string`, :func:`hash_bytes`, :func:`hashfile` and
+:func:`hashfolder` compute that fingerprint with BLAKE2b cut to 20 bytes, a
+40-character hex string. BLAKE2b ships inside every CPython, so the same input
+gives the same fingerprint on every machine. Until 5.0.0 the engine was
+RIPEMD-160 where OpenSSL offered it and BLAKE2b elsewhere: one text had two
+fingerprints, depending on the machine. :func:`hash_string` and
+:func:`hash_bytes` also take ``algorithm="sha256"`` (any :mod:`hashlib` name)
+for a digest another system stores or publishes. This is content hashing, not password hashing: there is no salting and
 no key-stretching, so never use these for storing or checking passwords (see
 ``CREDENTIALS_MANAGEMENT.md``).
 
@@ -20,7 +24,7 @@ Usage example
 -------------
 >>> import os_helper as osh
 >>> osh.hash_string("hello")[:8]
-'108f07b8'
+'b5531c70'
 >>> len(osh.hash_string("hello"))
 40
 
@@ -46,12 +50,11 @@ if TYPE_CHECKING:
 
 def _hash_engine() -> _Hash:
     """
-    Create a new 160-bit hash engine.
+    Create a new 160-bit hash engine: BLAKE2b cut to 20 bytes.
 
-    Prefers RIPEMD-160 when the local OpenSSL build exposes it (legacy
-    provider on OpenSSL 3 is often disabled by default on Linux), and falls
-    back to BLAKE2b truncated to 20 bytes so the digest length stays 40 hex
-    characters across platforms.
+    BLAKE2b is built into :mod:`hashlib` on every platform, unlike RIPEMD-160,
+    which OpenSSL 3 keeps in a legacy provider that many Linux builds disable.
+    One engine everywhere is what makes a digest comparable across machines.
 
     You should not need to use this function directly.
 
@@ -60,17 +63,92 @@ def _hash_engine() -> _Hash:
     hashlib hash object
         A fresh hash object producing 40-char hex digests.
     """
+    return hashlib.blake2b(digest_size=20)
+
+
+def _named_engine(algorithm: str | None) -> _Hash:
+    """
+    Create the engine *algorithm* names, or this package's own when it is None.
+
+    Parameters
+    ----------
+    algorithm : str or None
+        A :mod:`hashlib` name (``"sha256"``, ``"sha1"``, ``"md5"``…).
+
+    Returns
+    -------
+    hashlib hash object
+        A fresh engine.
+
+    Raises
+    ------
+    ValueError
+        For a name :mod:`hashlib` does not offer here, or for a SHAKE function,
+        whose digest has no length of its own.
+    """
+    if algorithm is None:
+        return _hash_engine()
+    if algorithm.lower().startswith("shake_"):
+        raise ValueError(
+            f"{algorithm} is an extendable-output function: its digest has no "
+            "length of its own, so it cannot give a fixed fingerprint."
+        )
     try:
-        # RIPEMD-160 gives a compact 40-hex-char digest, but OpenSSL 3 often
-        # ships it disabled in its legacy provider.
-        return hashlib.new("ripemd160")
-    except (ValueError, AttributeError):
-        # Fall back to BLAKE2b truncated to 20 bytes so the digest is still
-        # exactly 40 hex characters regardless of the OpenSSL build.
-        return hashlib.blake2b(digest_size=20)
+        return hashlib.new(algorithm)
+    except (ValueError, TypeError) as error:
+        offered = ", ".join(sorted(hashlib.algorithms_available))
+        raise ValueError(
+            f"{algorithm!r} is not a hashlib algorithm here. Offered: {offered}."
+        ) from error
 
 
-def hash_string(s: str, size: int = -1) -> str:
+def _sized(full_hash: str, size: int) -> str:
+    """Cut *full_hash* to *size* characters, repeating it when *size* is longer."""
+    if size > 0:
+        # Callers may request a digest LONGER than the native length; repeat
+        # the hex string until it is long enough, then slice to the exact size.
+        while size > len(full_hash):
+            full_hash += full_hash
+        full_hash = full_hash[:size]
+    return full_hash
+
+
+def hash_bytes(data: bytes, size: int = -1, algorithm: str | None = None) -> str:
+    """
+    Hash raw bytes, as :func:`hash_string` hashes text.
+
+    Parameters
+    ----------
+    data : bytes
+        The bytes to hash.
+    size : int, optional
+        If positive, the digest is cut (or repeated) to this many characters.
+    algorithm : str or None, optional
+        A :mod:`hashlib` name; ``None`` keeps this package's BLAKE2b-160.
+
+    Returns
+    -------
+    str
+        The hex digest.
+
+    Raises
+    ------
+    ValueError
+        When ``algorithm`` is unknown here or is a SHAKE function.
+
+    Example
+    -------
+    >>> hash_bytes(b"hello") == hash_string("hello")
+    True
+    >>> hash_bytes(b"hello", algorithm="sha256")[:16]
+    '2cf24dba5fb0a30e'
+    """
+    h = _named_engine(algorithm)
+    h.update(data)
+    return _sized(h.hexdigest(), size)
+
+
+def hash_string(s: str, size: int = -1, algorithm: str | None = None) -> str:
     """
     Generate a hash of a given string and optionally returns a truncated version.
 
@@ -80,6 +158,10 @@ def hash_string(s: str, size: int = -1) -> str:
         The input string to hash.
     size : int, optional
         If positive, truncates the hash to the specified length. Defaults to -1 (no truncation).
+    algorithm : str or None, optional
+        A :mod:`hashlib` name (``"sha256"``, ``"sha1"``, ``"md5"``…), for a
+        digest another system already stores or publishes. ``None``, the
+        default, keeps this package's BLAKE2b-160.
 
     Returns
     -------
@@ -94,25 +176,17 @@ def hash_string(s: str, size: int = -1) -> str:
     40
     >>> len(hash_string("example", size=8))
     8
+    >>> hash_string("example", algorithm="sha256")[:16]
+    '50d858e0985ecc7f'
 
-    Note
-    ----
-    The exact digest depends on the underlying hash engine (RIPEMD-160 when
-    available, BLAKE2b truncated to 20 bytes otherwise). The output length
-    stays 40 hex characters either way.
+    Raises
+    ------
+    ValueError
+        When ``algorithm`` is unknown here or is a SHAKE function.
     """
-    h = _hash_engine()
     # Encode explicitly to UTF-8 so the digest is stable across platforms
     # regardless of the default filesystem/locale encoding.
-    h.update(s.encode("utf-8"))
-    full_hash = h.hexdigest()
-    if size > 0:
-        # Callers may request a digest LONGER than the native 40 chars; repeat
-        # the hex string until it is long enough, then slice to the exact size.
-        while size > len(full_hash):
-            full_hash += full_hash
-        full_hash = full_hash[:size]
-    return full_hash
+    return hash_bytes(s.encode("utf-8"), size=size, algorithm=algorithm)
 
 
 def hashfile(

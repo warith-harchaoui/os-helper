@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import hashlib
 import html
-import importlib.metadata
 import json
 import logging
 import os
@@ -49,6 +48,7 @@ from typing import Any
 import requests
 import validators
 
+from .http_utils import _user_agent
 from .path_utils import (
     dir_exists,
     file_exists,
@@ -684,27 +684,6 @@ _BACKOFF_CAP = 300.0
 
 class _ShortTransfer(requests.RequestException):
     """The body ended before the size the server announced; retried, resuming."""
-
-
-def _user_agent() -> str:
-    """Return the honest ``User-Agent`` every download sends.
-
-    Returns
-    -------
-    str
-        ``os-helper/<version> (+<project URL>)``, with ``unknown`` as the
-        version when the package metadata is absent (a bare source checkout).
-
-    Examples
-    --------
-    >>> _user_agent().startswith("os-helper/")
-    True
-    """
-    try:
-        version = importlib.metadata.version("os-helper")
-    except importlib.metadata.PackageNotFoundError:
-        version = "unknown"
-    return f"os-helper/{version} (+https://github.com/warith-harchaoui/os-helper)"
 
 
 def _retry_after(resp: requests.Response) -> float:

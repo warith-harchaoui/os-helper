@@ -40,8 +40,7 @@ Explorer, no hash cache on disk.
   - **hash-dedupe status** (grey = unique, gold = duplicate cluster)
   - **type family** (code / data / media / archive / other)
 - Hover reveals: absolute path, size (human-readable via
-  ``format_size``), last-modified timestamp, RIPEMD-160 hash (or
-  BLAKE2b fallback) computed on demand and cached.
+  ``format_size``), last-modified timestamp, BLAKE2b-160 hash computed on demand and cached.
 - Click a rectangle → drills in. Right-click → contextual actions:
   *copy path*, *reveal in Finder / Nautilus / Explorer*, *hash*,
   *delete (best-effort)*, *zip subtree*.

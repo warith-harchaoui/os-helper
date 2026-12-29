@@ -62,10 +62,13 @@ packages depend on `import os_helper`, so the web stack is opt-in.
 | Machine / OS facts | `hardware_info`, `platform_name`, `gpus` |
 | How many parallel workers to use | `get_nb_workers` |
 | Run a program, whatever quotes, apostrophes or spaces its arguments hold | `system` (argv list or `values=` template), `split_command`, `command_line` |
+| Run a server in the background, stop it | `start_process`, `stop_process` |
+| Is this program installed | `which` |
+| One HTTP request (JSON in, status and body out, no retry) | `http_request` |
 | Does this file / folder exist, how big | `file_exists`, `dir_exists`, `size_file` |
-| Walk / clean a tree | `recursive_glob`, `remove_files`, `remove_directory` |
+| Walk / copy / clean a tree | `recursive_glob`, `copy_directory`, `remove_files`, `remove_directory` |
 | Safe temp file / folder | `temporary_filename`, `temporary_folder` |
-| Hash a string / file / folder | `hash_string`, `hashfile`, `hashfolder` |
+| Hash a string / bytes / file / folder (same digest on every machine; `algorithm="sha256"` for another system's) | `hash_string`, `hash_bytes`, `hashfile`, `hashfolder` |
 | SHA-256 of a file (a published checksum) | `sha256_file` |
 | Split or join a path | `folder_name_ext`, `join` |
 | Format bytes / parse-print a duration | `format_size`, `time2str`, `str2time` |
