@@ -216,9 +216,40 @@ def test_a_child_reading_stdin_never_hangs() -> None:
     assert su.system([sys.executable, "-c", read], timeout=30)["out"].strip() == "''"
 
 
+@pytest.mark.skipif(su.windows(), reason="90,000 characters exceed the Windows command line")
 def test_a_long_argument_arrives_whole() -> None:
     long = "é'\"" * 30_000
     assert _echo([long]) == [long]
+
+
+@pytest.mark.skipif(not su.windows(), reason="the Windows limit only binds on Windows")
+def test_a_long_argument_under_the_windows_limit_arrives_whole() -> None:
+    long = "é'\"" * 7_000
+    assert _echo([long]) == [long]
+
+
+def test_an_overlong_windows_line_names_the_fix() -> None:
+    with pytest.raises(ValueError, match="stdin="):
+        su._refuse_overlong_line(["prog", "x" * 33_000], windows_rules=True)
+
+
+def test_a_line_under_the_limit_or_on_posix_passes() -> None:
+    su._refuse_overlong_line(["prog", "x" * 30_000], windows_rules=True)
+    su._refuse_overlong_line(["prog", "x" * 90_000], windows_rules=False)
+
+
+def test_windows_output_in_the_code_page_is_read_back() -> None:
+    raw = "l'été \"ok\"\r\n".encode("cp1252")
+    assert su._decode_output(raw, windows_rules=True, codepage="cp1252") == "l'été \"ok\"\n"
+
+
+def test_utf8_output_stays_utf8_on_windows() -> None:
+    raw = "🙂 là\r\n".encode()
+    assert su._decode_output(raw, windows_rules=True, codepage="cp1252") == "🙂 là\n"
+
+
+def test_posix_output_keeps_its_line_ends_and_marks_bad_bytes() -> None:
+    assert su._decode_output(b"a\r\nb\xff", windows_rules=False) == "a\r\nb\ufffd"
 
 
 def test_paths_bytes_and_numbers_are_arguments(tmp_path: Path) -> None:

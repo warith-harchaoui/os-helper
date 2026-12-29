@@ -29,6 +29,7 @@ Warith HARCHAOUI, https://linkedin.com/in/warith-harchaoui
 # supported interpreter and never cost anything at import time.
 from __future__ import annotations
 
+import locale
 import logging
 import os
 import platform
@@ -484,6 +485,72 @@ def _warn_shell_syntax(argv: Sequence[str]) -> None:
         )
 
 
+# CreateProcess takes at most 32,767 characters, the closing NUL included.
+_WINDOWS_COMMAND_LINE_MAX = 32_766
+
+
+def _refuse_overlong_line(argv: Sequence[str], *, windows_rules: bool | None = None) -> None:
+    """Refuse an argv whose Windows command line CreateProcess would reject.
+
+    Windows answers an overlong line with ``WinError 206``, a
+    ``FileNotFoundError`` that reads as a missing program. POSIX has no such
+    per-line limit worth checking here.
+
+    Parameters
+    ----------
+    argv : sequence of str
+        The arguments, already through :func:`_argument`.
+    windows_rules : bool or None, optional
+        Force one rule set; ``None`` (default) picks the running platform's.
+
+    Raises
+    ------
+    ValueError
+        If the quoted line exceeds the Windows limit; the message names the fix.
+    """
+    if not (windows() if windows_rules is None else windows_rules):
+        return
+    size = len(command_line(argv, windows_rules=True))
+    if size > _WINDOWS_COMMAND_LINE_MAX:
+        raise ValueError(
+            f"system(): the command line is {size:,} characters, over the Windows limit "
+            f"of {_WINDOWS_COMMAND_LINE_MAX:,}; pass the long text through stdin= or a file."
+        )
+
+
+def _decode_output(
+    raw: bytes, *, windows_rules: bool | None = None, codepage: str | None = None
+) -> str:
+    """Decode a child's captured output.
+
+    UTF-8 first, which most tools write. On Windows, output that is not UTF-8
+    is read in the ANSI code page, the one a Python child writes to a pipe,
+    and every ``\\r\\n`` becomes ``\\n``. Elsewhere a stray byte
+    becomes U+FFFD rather than failing mid-capture.
+
+    Parameters
+    ----------
+    raw : bytes
+        The captured bytes.
+    windows_rules : bool or None, optional
+        Force one rule set; ``None`` (default) picks the running platform's.
+    codepage : str or None, optional
+        The Windows fallback encoding; ``None`` reads the locale's.
+
+    Returns
+    -------
+    str
+        The text.
+    """
+    if not (windows() if windows_rules is None else windows_rules):
+        return raw.decode("utf-8", errors="replace")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode(codepage or locale.getpreferredencoding(False), errors="replace")
+    return text.replace("\r\n", "\n")
+
+
 def system(
     cmd: str | Sequence[object],
     expected_output: str = "",
@@ -509,8 +576,8 @@ def system(
       values={"src": a, "dst": b})``: the string is split first, then each
       placeholder is filled with its value, which is never split again.
     - **A plain string**, split by :func:`split_command` (POSIX rules on Unix,
-      the C runtime's on Windows). Quote what holds a space; an apostrophe in
-      an interpolated filename breaks the split and raises.
+      the C runtime's on Windows). Quote what holds a space; on POSIX an
+      apostrophe in an interpolated filename breaks the split and raises.
 
     No shell ever runs (``shell=False``): ``|``, ``>``, ``;``, ``&&``,
     ``$VAR``, ``$(…)``, a backquote, ``*`` and ``~`` reach the program as
@@ -554,14 +621,16 @@ def system(
     -------
     dict
         ``{"out": <stdout as str>, "err": <stderr as str>, "code": <exit status>}``.
+        Output is read as UTF-8; on Windows, output that is not UTF-8 is read
+        in the ANSI code page and line ends come back as ``\\n``.
 
     Raises
     ------
     AssertionError
         If the exit code check or the expected-output check fails.
     ValueError
-        If the command is empty or leaves a quote open, or an argument holds a
-        NUL byte.
+        If the command is empty or leaves a quote open, an argument holds a
+        NUL byte, or the line exceeds the Windows limit of 32,766 characters.
     TypeError
         If an argument is ``None`` or of a type that has no text form.
     KeyError
@@ -590,6 +659,7 @@ def system(
     shown = command_line(argv)
     logger.info(f"Executing system command: {shown}")
 
+    _refuse_overlong_line(argv)
     data = stdin.encode("utf-8") if isinstance(stdin, str) else stdin
     try:
         proc = Popen(
@@ -614,10 +684,8 @@ def system(
         proc.communicate()
         raise
 
-    # Decode leniently: external tools may emit non-UTF-8 bytes, and we would
-    # rather surface replacement characters than raise mid-capture.
-    out_str = out_bytes.decode("utf-8", errors="replace") if out_bytes else ""
-    err_str = err_bytes.decode("utf-8", errors="replace") if err_bytes else ""
+    out_str = _decode_output(out_bytes) if out_bytes else ""
+    err_str = _decode_output(err_bytes) if err_bytes else ""
 
     # Optional hard gate on the process exit status.
     if check_exitcode:

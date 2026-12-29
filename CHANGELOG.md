@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`system()` reads a Windows child's output right.** A Python child on Windows writes to a pipe in the ANSI code page, so `là` came back as `l�`; output that is not UTF-8 is now read in that code page, and `\r\n` comes back as `\n`. UTF-8 output stays UTF-8.
+- **`system()` names the fix for an overlong Windows command line.** Past 32,766 characters CreateProcess fails with WinError 206, which read as "program not found"; the call now raises a `ValueError` that gives the length and says to pass the text through `stdin=` or a file.
 - **`import os_helper.envelope` without click says what to install.** os-helper never installs click; a bare install now gets one line naming `pip install click` instead of a `ModuleNotFoundError` from deep inside.
 
 ## [5.0.0] - 2026-12-29

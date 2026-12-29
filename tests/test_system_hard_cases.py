@@ -110,9 +110,14 @@ def test_a_missing_placeholder_names_itself() -> None:
         system_utils.system("echo {dst}", values={"src": "x"})
 
 
+@pytest.mark.skipif(system_utils.windows(), reason="on Windows an apostrophe opens no quote")
 def test_an_open_apostrophe_in_a_string_explains_the_fix() -> None:
     with pytest.raises(ValueError, match="values="):
         system_utils.system("echo l'été.mp4")
+
+
+def test_on_windows_rules_an_apostrophe_is_an_ordinary_character() -> None:
+    assert system_utils.split_command("echo l'été.mp4", windows_rules=True) == ["echo", "l'été.mp4"]
 
 
 @pytest.mark.parametrize("cmd", ["", "   ", []])
