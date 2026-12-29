@@ -14,6 +14,7 @@ Warith Harchaoui, Ph.D. — https://linkedin.com/in/warith-harchaoui/
 from __future__ import annotations
 
 import json
+import locale
 import random
 import subprocess
 import sys
@@ -206,7 +207,9 @@ def test_no_shell_ever_runs(tmp_path: Path, payload: str) -> None:
 
 
 def test_stdin_text_and_bytes_reach_the_child() -> None:
-    read = "import sys; sys.stdout.write(sys.stdin.buffer.read().decode('utf-8'))"
+    # The child echoes bytes: a text write would go through its own code page,
+    # which on Windows cannot encode the emoji and tests Python, not system().
+    read = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
     assert su.system([sys.executable, "-c", read], stdin="l'été \"ok\"\n")["out"] == "l'été \"ok\"\n"
     assert su.system([sys.executable, "-c", read], stdin="🙂".encode())["out"] == "🙂"
 
@@ -263,9 +266,11 @@ def test_an_argument_without_text_is_refused(bad: object) -> None:
         su.system([sys.executable, "-c", ECHO, bad])
 
 
-def test_non_utf8_output_is_replaced_not_raised() -> None:
+def test_non_utf8_output_is_read_not_raised() -> None:
     out = su.system([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'ok\\xff')"])["out"]
-    assert out == "ok\ufffd"
+    # Windows reads a non-UTF-8 byte in the ANSI code page; elsewhere it is U+FFFD.
+    codepage = locale.getpreferredencoding(False)
+    assert out == (b"ok\xff".decode(codepage, errors="replace") if su.windows() else "ok\ufffd")
 
 
 def test_the_exit_code_comes_back_when_not_checked() -> None:
