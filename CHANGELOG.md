@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-29
+
 ### Added
 
-- **`notify()`** shows a desktop notification on macOS, Linux and Windows, with no AppleScript. It uses `terminal-notifier`, `notify-send` or a PowerShell toast, and writes the same text as one log line first. The text goes as arguments or environment variables, never pasted into a script. Without a notifier the log line stands alone. `OS_HELPER_NOTIFY=0` keeps it to the log. `notify_command()` returns the argv without running it.
+- **`notify()`** shows a desktop notification on macOS, Linux and Windows, with no AppleScript. It uses `terminal-notifier`, `notify-send` or a PowerShell toast, after writing the same text as one log line. The text goes as arguments or environment variables, never pasted into a script. Without a notifier the log line stands alone. `OS_HELPER_NOTIFY=0` keeps it to the log. `notify_command()` returns the argv without running it.
 - **`schedule()` and `unschedule()`** run a command every few minutes and at login with the system's own scheduler: a launchd agent on macOS, a systemd user timer on Linux, a Task Scheduler task on Windows. The renderers (`launchd_plist`, `systemd_units`, `windows_task_script`), `scheduled_job_files` and `job_env` are public, so a caller tests what each system gets without installing anything.
 - **`processes_matching()`, `lower_priority()`, `file_lock()` and `try_lock()`.** The first is the `pgrep -f` of every system, through psutil. The second sets nice 10, or the below-normal class on Windows. The last two keep one copy of a job at a time, with `fcntl` on POSIX and `msvcrt` on Windows; the end of the process releases the lock, a killed one included.
 
@@ -19,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`system()` delivers each argument byte for byte.** Apostrophes, quotes, backslashes, accents, spaces, tabs and line breaks reach the program as written, whether the command is an argv list, a quoted string or a template. With `values=`, the `{name}` placeholders are filled after the split, so `system("ffmpeg -i {src} {dst}", values={...})` never breaks on `l'été.mp4`. On Windows a string follows the C runtime's own splitting rules, the inverse of `subprocess.list2cmdline`. `split_command()` and `command_line()` are public; each undoes the other on both platforms.
 - **`system()` refuses what it cannot run faithfully.** An unclosed quote, a NUL byte, an empty command or a `None` argument raises an error that says what to write instead. A string holding `|`, `>`, `$VAR`, `*` or `~/` logs a warning, because no shell runs to interpret it.
 - **`system(stdin=...)`** feeds text or bytes to the child. Without it the child reads an empty input, so a program waiting for a keypress no longer hangs the caller.
+- **`import os_helper.envelope` without click says what to install.** os-helper never installs click; a bare install now gets one line naming `pip install click` instead of a `ModuleNotFoundError` from deep inside.
 
 ## [4.4.0] - 2026-12-29
 

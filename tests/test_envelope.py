@@ -208,3 +208,17 @@ def test_importing_the_envelope_stays_light() -> None:
     probe = "import sys, os_helper.envelope; print(sorted(m for m in ('requests', 'yaml', 'tqdm', 'dotenv', 'validators', 'psutil') if m in sys.modules))"
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True).stdout
     assert out.strip() == "[]"
+
+
+def test_without_click_the_import_says_what_to_install() -> None:
+    """A bare ``pip install os-helper`` has no click: one line names it."""
+    import subprocess
+    import sys
+
+    probe = (
+        "import sys; sys.modules['click'] = None\n"
+        "try:\n    import os_helper.envelope\n"
+        "except ImportError as exc:\n    print(exc)"
+    )
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True).stdout
+    assert "pip install click" in out
