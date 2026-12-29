@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`import os_helper.envelope` without click says what to install.** os-helper never installs click; a bare install now gets one line naming `pip install click` instead of a `ModuleNotFoundError` from deep inside.
+
 ## [5.0.0] - 2026-12-29
 
 ### Changed (breaking)

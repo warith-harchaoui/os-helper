@@ -52,7 +52,12 @@ import logging
 import sys
 from typing import ClassVar
 
-import click
+try:
+    import click
+except ImportError as exc:  # os-helper's core never depends on click
+    raise ImportError(
+        "os_helper.envelope needs click, which os-helper does not install: pip install click"
+    ) from exc
 
 logger = logging.getLogger(__name__)
 
