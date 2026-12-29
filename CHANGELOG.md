@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-29
+
+### Added
+
+- **`os_helper.envelope`** gives a click command line the suite's output contract. `Group` wraps every JSON result in `{ok, data, error}` (`emit()`, `fail()`). An outside failure (`OSError`, `ValueError`, `ImportError`, `RuntimeError`) prints one line on stderr with exit 1, a real bug keeps its traceback, Ctrl-C exits 130. Eleven bricks each held a copy that had drifted. The module needs `click` and is imported by name, so `import os_helper` stays free of it.
+- **`sha256_file()`** is public. sftp-helper, video-helper and vocal-helper each kept their own streamed SHA-256.
+- **`adaptive_chunk_size()`** is public, for bucket-helper's read blocks.
+- **`folder_description(skip_hidden=True)`** leaves hidden directories out too: it walked into `.git/` while skipping dotfiles, against its own docstring. With `skip_hidden=False`, the walk lists hidden entries as well.
+
+### Changed
+
+- **`download_file` retries only what a retry can fix.** A timeout, a dropped connection, a body shorter than announced and a 408/425/429/5xx are retried. A 404 or a 403 fails at once, where it was asked four times. The wait is full jitter, `uniform(0, min(300, 5 * 2**attempt))` seconds, never below the server's `Retry-After`; it was a fixed 1, 2, 4 s.
+- **`download_file` never finalizes a short body.** A connection closed early could end the transfer without an error. The truncated file was then renamed into place. The bytes are now compared with the announced size, then resumed.
+- **`download_file` restarts on a 416.** A sidecar asking for bytes past the end got the same refusal at each retry. The sidecar is now dropped. The download starts from zero.
+- **`download_file` sends `User-Agent: os-helper/<version>`.** Its dead-URL check raises `AssertionError` explicitly, so `python -O` no longer strips it.
+- **Dependencies keep a floor only.** No requirement has an upper bound any more (`os-helper>=4.3.0` instead of `os-helper>=4.3.0,<5`). A cap published on PyPI stays frozen there, so each major of a sibling forced a release of this package before the two would install together.
+
+### Fixed
+
+- **`folder_name_ext(".hidden")` returns the name `.hidden` with no extension.** It gave an empty name with the extension `hidden`.
+
 ## [4.3.0] - 2026-12-26
 
 ### Added

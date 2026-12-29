@@ -72,7 +72,8 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   surchargeable via `NB_WORKERS`).
 - **Chemins** : `join()`, `folder_name_ext()` (découpe sur le dernier point
   seulement, donc `archive.tar.gz` se décompose en `archive.tar` + `gz`,
-  jamais réduit à une seule extension multi-parties), `absolute2relative_path()`,
+  jamais réduit à une seule extension multi-parties, alors que `.bashrc` reste
+  un simple nom), `absolute2relative_path()`,
   `relative2absolute_path()`, `path_without_home()`, `recursive_glob()`.
 - **Fichiers et répertoires** : `file_exists()`, `dir_exists()` (avec contrôle de
   vacuité), `size_file()`, `checkfile()`, `copyfile()`, `make_directory()`,
@@ -83,7 +84,8 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   (transfert vers S3/GCS/SFTP/n'importe où avec nettoyage distant garanti).
 - **Hachage** : `hash_string()`, `hashfile()`, `hashfolder()` (RIPEMD-160 si
   disponible, repli sur BLAKE2b ; empreintes hex stables de 40 caractères,
-  multi-plateformes).
+  multi-plateformes), plus `sha256_file()` pour le SHA-256 que publie un miroir
+  de modèles ou un fichier de sommes de contrôle.
 - **Chargement de configuration** : `get_config()` avec un ordre de repli
   déterministe : fichier JSON/YAML (ou dossier) → fichiers `.env` →
   environnement du processus. `allow_ambient_env=False` réduit cette dernière
@@ -101,16 +103,27 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   (dépliage des accents, slugs sûrs pour le système de fichiers).
 - **Téléchargements et réseau** : `download_file()` (en flux à mémoire plate
   avec une taille de bloc adaptative, reprenable grâce à un fichier `.part` et
-  au `Range` HTTP, relancé avec attente croissante, renommé en place seulement
+  au `Range` HTTP, relancé après une attente tirée au hasard, renommé en place seulement
   une fois complet, vérifié par `sha256` sur demande, sauté quand le fichier
   est déjà là, barre de progression ; renvoie
-  `{path, content_type, bytes, sha256, resumed}`), `progress_bar()` (fabrique `tqdm` partagée
+  `{path, content_type, bytes, sha256, resumed}`), `adaptive_chunk_size()` (sa
+  règle de taille de bloc), `progress_bar()` (fabrique `tqdm` partagée
   échelonnée en octets, silencieuse hors TTY), `is_working_url()`,
-  `get_user_ip()`.
+  `get_user_ip()`. Un téléchargement ne recommence qu'après un échec passager
+  (délai dépassé, connexion coupée, corps plus court qu'annoncé, code
+  408/425/429/5xx), au bout d'une attente tirée au hasard qui ne descend jamais
+  sous le `Retry-After` du serveur. Un 404 échoue tout de suite. Chaque requête
+  se présente avec un `User-Agent` qui dit son nom.
 - **Rapport de dossier et archivage** : `folder_description()` (carte des tailles
-  + `index.html` Bootstrap + `description.json`), `zip_folder()` et son inverse `unzip_folder()`
+  + `index.html` Bootstrap + `description.json` ; fichiers et dossiers cachés
+  comme `.git/` laissés de côté sauf `skip_hidden=False`), `zip_folder()` et son inverse `unzip_folder()`
   (refuse un membre qui sortirait de la destination, idempotent sur un dossier
   déjà peuplé).
+- **Lignes de commande** : `os_helper.envelope`, importé par son nom puisqu'il
+  demande `click`, donne à la CLI d'une brique le contrat de sortie de la suite.
+  Son `Group` enveloppe chaque résultat JSON dans `{ok, data, error}` (`emit()`,
+  `fail()`). Un échec venu de l'extérieur tient en une seule ligne sur stderr,
+  avec le code 1. Un vrai bogue garde sa pile d'appels. Ctrl-C sort avec 130.
 - **Durées et horodatages** : `now_string()`, `format_size()`, `time2str()`,
   `str2time()`.
 - **Chronométrage et profilage** : `wall_timer()`, `cpu_timer()`, `gpu_timer()`

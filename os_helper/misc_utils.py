@@ -33,9 +33,11 @@ from __future__ import annotations
 
 import hashlib
 import html
+import importlib.metadata
 import json
 import logging
 import os
+import random
 import re
 import time
 import zipfile
@@ -124,12 +126,14 @@ def folder_description(
     index_html: bool = True,
     with_size: bool = True,
     description_json: bool = True,
+    skip_hidden: bool = True,
 ) -> dict[str, int]:
     """
     List a folder's files (with sizes) and optionally emit an HTML / JSON index.
 
     Walks ``path`` (recursively by default), skips hidden entries (names
-    starting with ``"."``), and returns a mapping from each file's path
+    starting with ``"."``, files and directories alike) unless told not to,
+    and returns a mapping from each file's path
     relative to ``path`` to its size in bytes. When ``index_html`` is True,
     a Bootstrap-styled ``index.html`` is written into ``path``; when
     ``description_json`` is True, a ``description.json`` companion file is
@@ -149,12 +153,15 @@ def folder_description(
     description_json : bool, optional
         If True, write ``path/description.json`` with the raw mapping.
         Defaults to True.
+    skip_hidden : bool, optional
+        If True (default), leave out hidden files and never walk into hidden
+        directories such as ``.git/``. If False, list everything.
 
     Returns
     -------
     dict
-        Mapping of ``relative_file_path -> size_in_bytes`` for every
-        non-hidden file found.
+        Mapping of ``relative_file_path -> size_in_bytes`` for every file
+        found (every visible one, when ``skip_hidden``).
 
     Raises
     ------
@@ -166,14 +173,17 @@ def folder_description(
     result: dict[str, int] = {}
     # Walk the tree, collecting every visible file's size keyed by its path
     # relative to ``path`` (so the mapping is portable, not tied to absolutes).
-    for root, _dirs, files in os.walk(path):
+    for root, dirs, files in os.walk(path):
         # In non-recursive mode, stop as soon as ``os.walk`` steps below the top
         # level (the first yielded ``root`` is ``path`` itself).
         if not recursive and root != path:
             break
+        if skip_hidden:
+            # Pruning ``dirs`` in place keeps os.walk out of ``.git/`` and its
+            # kind; dotfiles are editor or OS metadata, not content.
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
         for file in files:
-            # Skip dotfiles: they are usually editor/OS metadata, not content.
-            if file.startswith("."):
+            if skip_hidden and file.startswith("."):
                 continue
             fpath = os.path.join(root, file)
             relpath = os.path.relpath(fpath, path)
@@ -389,11 +399,11 @@ def time2str(seconds: float, no_space: bool = False) -> str:
     Examples
     -------
     >>> time2str(5400.0)
-    "1 hr 30 min"
+    '1 hr 30 min'
     >>> time2str(120.0)
-    "2 min"
+    '2 min'
     >>> time2str(3661.0)
-    "1 hr 1 min 1 sec"
+    '1 hr 1 min 1 sec'
 
     """
     # Reuse ``gmtime`` as a cheap seconds -> (h, m, s) decomposer; UTC/gmtime
@@ -574,7 +584,7 @@ def progress_bar(
     )
 
 
-def _adaptive_chunk_size(
+def adaptive_chunk_size(
     total: int | None,
     *,
     target: int = 512,
@@ -612,13 +622,13 @@ def _adaptive_chunk_size(
 
     Examples
     --------
-    >>> _adaptive_chunk_size(750 * 1024 * 1024)  # ~750 MB → ~1.5 MiB
+    >>> adaptive_chunk_size(750 * 1024 * 1024)  # ~750 MB → ~1.5 MiB
     1536000
-    >>> _adaptive_chunk_size(None)               # unknown size → 1 MiB default
+    >>> adaptive_chunk_size(None)               # unknown size → 1 MiB default
     1048576
-    >>> _adaptive_chunk_size(5 * 1024 ** 3) == 4 * 1024 * 1024  # 5 GB → hi clamp
+    >>> adaptive_chunk_size(5 * 1024 ** 3) == 4 * 1024 * 1024  # 5 GB → hi clamp
     True
-    >>> _adaptive_chunk_size(10 * 1024) == 64 * 1024             # 10 KB → lo clamp
+    >>> adaptive_chunk_size(10 * 1024) == 64 * 1024             # 10 KB → lo clamp
     True
     """
     # No size advertised → we cannot scale; use the fixed fallback.
@@ -630,7 +640,7 @@ def _adaptive_chunk_size(
     return max(lo, min(hi, total // target))
 
 
-def _sha256_file(path: str, *, block: int = 1 << 20) -> str:
+def sha256_file(path: str, *, block: int = 1 << 20) -> str:
     """Return the lowercase hex SHA-256 of a file, read in ``block``-byte blocks.
 
     Streaming the file through the hasher keeps memory flat, so a multi-GB model
@@ -653,7 +663,7 @@ def _sha256_file(path: str, *, block: int = 1 << 20) -> str:
     >>> import tempfile, os
     >>> p = os.path.join(tempfile.mkdtemp(), "x.txt")
     >>> _ = open(p, "wb").write(b"abc")
-    >>> _sha256_file(p)
+    >>> sha256_file(p)
     'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
     """
     h = hashlib.sha256()
@@ -662,6 +672,95 @@ def _sha256_file(path: str, *, block: int = 1 << 20) -> str:
         for chunk in iter(lambda: fh.read(block), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+#: Statuses worth another try: the server is busy or briefly broken, not refusing.
+_TRANSIENT_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
+
+#: Full-jitter backoff, in seconds: wait ``uniform(0, min(cap, base * 2**attempt))``.
+_BACKOFF_BASE = 5.0
+_BACKOFF_CAP = 300.0
+
+
+class _ShortTransfer(requests.RequestException):
+    """The body ended before the size the server announced; retried, resuming."""
+
+
+def _user_agent() -> str:
+    """Return the honest ``User-Agent`` every download sends.
+
+    Returns
+    -------
+    str
+        ``os-helper/<version> (+<project URL>)``, with ``unknown`` as the
+        version when the package metadata is absent (a bare source checkout).
+
+    Examples
+    --------
+    >>> _user_agent().startswith("os-helper/")
+    True
+    """
+    try:
+        version = importlib.metadata.version("os-helper")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown"
+    return f"os-helper/{version} (+https://github.com/warith-harchaoui/os-helper)"
+
+
+def _retry_after(resp: requests.Response) -> float:
+    """Return the seconds a ``Retry-After`` header asks for, or 0.
+
+    Parameters
+    ----------
+    resp : requests.Response
+        The answer that may carry the header.
+
+    Returns
+    -------
+    float
+        The delay in seconds. The HTTP-date form, which this does not parse,
+        counts as 0: the jittered wait alone then applies.
+
+    Examples
+    --------
+    >>> class R: headers = {"Retry-After": "7"}
+    >>> _retry_after(R())
+    7.0
+    >>> class D: headers = {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}
+    >>> _retry_after(D())
+    0.0
+    """
+    try:
+        return max(0.0, float(resp.headers.get("Retry-After") or 0))
+    except ValueError:
+        return 0.0
+
+
+def _backoff(attempt: int, floor: float = 0.0) -> float:
+    """Return the wait before retry ``attempt``: full jitter, never below ``floor``.
+
+    Parameters
+    ----------
+    attempt : int
+        Zero-based index of the attempt that just failed.
+    floor : float, optional
+        Minimum wait, the server's ``Retry-After`` when it sent one.
+
+    Returns
+    -------
+    float
+        Seconds to sleep.
+
+    Examples
+    --------
+    >>> 0 <= _backoff(0) <= _BACKOFF_BASE
+    True
+    >>> _backoff(0, floor=30.0) >= 30.0
+    True
+    >>> _backoff(20) <= _BACKOFF_CAP
+    True
+    """
+    return max(floor, random.uniform(0, min(_BACKOFF_CAP, _BACKOFF_BASE * 2**attempt)))
 
 
 def download_file(
@@ -685,14 +784,18 @@ def download_file(
 
     - **Streamed** block-by-block, so the payload is never held in memory (a
       multi-GB model downloads with a flat footprint). The block size adapts to
-      the payload via :func:`_adaptive_chunk_size` (~500 progress updates,
+      the payload via :func:`adaptive_chunk_size` (~500 progress updates,
       clamped ``[64 KiB, 4 MiB]``); pass ``chunk_size`` to override.
     - **Resumable** (``resume=True``): bytes land in a ``<file>.part`` sidecar,
       and an interrupted transfer continues with an HTTP ``Range`` request
       instead of restarting. If the server ignores ``Range`` (answers ``200``
       instead of ``206``), the sidecar is restarted from zero automatically.
-    - **Retried** (``retries`` attempts) on transient network errors, with
-      exponential backoff, each retry resuming from the current sidecar size.
+    - **Retried** (``retries`` attempts) on transient failures only (a timeout, a
+      dropped connection, a body shorter than announced, 408/425/429/5xx), each
+      retry resuming from the current sidecar size. The wait is full jitter,
+      ``uniform(0, min(300, 5 * 2**attempt))`` seconds, never below the server's
+      ``Retry-After``. A 404 or a 403 fails at once: asking again is hammering.
+    - **Polite**: every request sends ``User-Agent: os-helper/<version>``.
     - **Atomic**: the finished sidecar is ``os.replace``-d onto ``file_path`` in
       one step, so ``file_path`` only ever exists as a *complete* download; a
       crash leaves a ``.part``, never a truncated final file.
@@ -724,7 +827,7 @@ def download_file(
         Continue a partial ``<file>.part`` via HTTP ``Range`` (default ``True``).
         ``False`` discards any sidecar and downloads from scratch.
     retries : int, optional
-        Extra attempts on transient network errors, with exponential backoff
+        Extra attempts on transient failures, with full-jitter backoff
         (default ``3``, so up to four tries total).
     sha256 : str or None, optional
         Expected lowercase hex SHA-256. When given, the finished file is verified
@@ -752,8 +855,10 @@ def download_file(
     # The precheck is a HEAD request, which some servers/CDNs reject (405/403)
     # even though a GET succeeds; pass ``check_url=False`` to skip it and rely on
     # ``raise_for_status`` below instead.
-    if check_url:
-        assert is_working_url(url), f"URL '{url}' is not working"
+    if check_url and not is_working_url(url):
+        # Raised, not asserted: ``python -O`` strips assertions, and the suite's
+        # APIs map AssertionError to a 400.
+        raise AssertionError(f"URL '{url}' is not working")
 
     if emptystring(file_path):
         # Derive a destination name from the URL: strip the scheme, drop the
@@ -767,7 +872,7 @@ def download_file(
     # mere presence means "done" — re-verify the digest when the caller pinned one.
     if not overwrite and file_exists(file_path):
         if sha256 is not None:
-            have = _sha256_file(file_path)
+            have = sha256_file(file_path)
             if have == sha256.lower():
                 logger.info(f"'{file_path}' already present and sha256-verified; skipping download")
                 return {
@@ -802,62 +907,81 @@ def download_file(
     for attempt in range(retries + 1):
         # How many bytes we already have decides whether this is a resume.
         have = size_file(part_path) if os.path.exists(part_path) else 0
-        headers = {"Range": f"bytes={have}-"} if have > 0 else {}
+        headers = {"User-Agent": _user_agent()}
+        if have > 0:
+            headers["Range"] = f"bytes={have}-"
+        floor = 0.0
         try:
             # ``stream=True`` keeps memory flat; a (connect, read) timeout avoids
             # hanging forever on a stalled server.
             with requests.get(url, stream=True, timeout=(10, 60), headers=headers) as resp:
+                if resp.status_code == 416 and have > 0:
+                    # The sidecar asks for bytes past the end (a complete or stale
+                    # sidecar): start from scratch instead of asking again.
+                    os.remove(part_path)
+                    raise _ShortTransfer("range not satisfiable; restarting from zero")
+                floor = _retry_after(resp)
                 # Turn 4xx/5xx into an exception so we never save an error page.
                 resp.raise_for_status()
                 content_type = resp.headers.get("Content-Type", "")
                 # A ``206 Partial Content`` honours our Range → append. Anything
                 # else (``200``) means the server sent the whole body → restart.
-                partial = resp.status_code == 206
-                if have > 0 and partial:
+                if have > 0 and resp.status_code == 206:
                     resumed = True
                     # ``Content-Range: bytes start-end/total`` carries the full size.
                     crange = resp.headers.get("Content-Range", "")
-                    total = int(crange.split("/")[-1]) if "/" in crange else None
+                    tail = crange.split("/")[-1] if "/" in crange else ""
+                    total = int(tail) if tail.isdigit() else None
                     mode = "ab"
                 else:
                     have = 0  # server ignored Range (or fresh start): overwrite sidecar
                     total = int(resp.headers.get("Content-Length", 0)) or None
                     mode = "wb"
-                block = chunk_size if chunk_size is not None else _adaptive_chunk_size(total)
+                block = chunk_size if chunk_size is not None else adaptive_chunk_size(total)
                 # Shared suite bar; pre-advance it past the bytes we already hold.
                 bar = progress_bar(
                     total=total,
                     desc=os.path.basename(file_path) or "download",
                     disable=None if progress else True,
                 )
-                if have:
-                    bar.update(have)
-                with open(part_path, mode) as fout:
-                    for chunk in resp.iter_content(chunk_size=block):
-                        if not chunk:
-                            continue  # keep-alive chunk carries no data
-                        fout.write(chunk)
-                        bar.update(len(chunk))
-                bar.close()
+                try:
+                    if have:
+                        bar.update(have)
+                    with open(part_path, mode) as fout:
+                        for chunk in resp.iter_content(chunk_size=block):
+                            if not chunk:
+                                continue  # keep-alive chunk carries no data
+                            fout.write(chunk)
+                            bar.update(len(chunk))
+                finally:
+                    bar.close()
+                # A connection closed early can end the body without an error:
+                # never finalize fewer bytes than the server announced.
+                got = size_file(part_path)
+                if total is not None and got < total:
+                    raise _ShortTransfer(f"got {got} of {total} bytes")
             break  # transfer completed without raising
         except requests.RequestException as e:
-            if attempt < retries:
-                # Exponential backoff (1s, 2s, 4s, ...); the sidecar is kept so
-                # the next attempt resumes instead of starting over.
-                wait = 2**attempt
-                logger.warning(
-                    f"Download attempt {attempt + 1} for '{url}' failed ({e}); retry in {wait}s"
-                )
-                time.sleep(wait)
-                continue
-            logger.error(f"Failed to download from '{url}' after {retries + 1} attempts: {e}")
-            raise
+            response = getattr(e, "response", None)
+            status = response.status_code if response is not None else None
+            # A 404 or a 403 will answer the same again: asking again is hammering.
+            permanent = status is not None and status not in _TRANSIENT_STATUS
+            if permanent or attempt >= retries:
+                logger.error(f"Failed to download from '{url}' after {attempt + 1} attempt(s): {e}")
+                raise
+            # Full jitter, the server's Retry-After as a floor; the sidecar is
+            # kept so the next attempt resumes instead of starting over.
+            wait = _backoff(attempt, floor)
+            logger.warning(
+                f"Download attempt {attempt + 1} for '{url}' failed ({e}); retry in {wait:.1f}s"
+            )
+            time.sleep(wait)
 
     # Optional integrity gate: verify BEFORE finalizing so a corrupt transfer
     # never lands at ``file_path``. A bad sidecar is discarded (no poisoned resume).
     digest = ""
     if sha256 is not None:
-        digest = _sha256_file(part_path)
+        digest = sha256_file(part_path)
         if digest != sha256.lower():
             os.remove(part_path)
             msg = f"sha256 mismatch for '{url}': expected {sha256.lower()}, got {digest}"

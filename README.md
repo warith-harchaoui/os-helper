@@ -68,7 +68,8 @@ dependency, pure-Python across macOS / Linux / Windows.
   `n_jobs` convention, `NB_WORKERS`-overridable).
 - **Paths**: `join()`, `folder_name_ext()` (splits on the last dot only, so
   `archive.tar.gz` decomposes as `archive.tar` + `gz`, never collapsed to one
-  multi-part extension), `absolute2relative_path()`, `relative2absolute_path()`,
+  multi-part extension, while `.bashrc` stays a bare name),
+  `absolute2relative_path()`, `relative2absolute_path()`,
   `path_without_home()`, `recursive_glob()`.
 - **Files and directories**: `file_exists()`, `dir_exists()` (with emptiness
   checks), `size_file()`, `checkfile()`, `copyfile()`, `make_directory()`,
@@ -78,7 +79,8 @@ dependency, pure-Python across macOS / Linux / Windows.
   (persistent, caller-owned cleanup), `temporary_remote_file()` (stage to
   S3/GCS/SFTP/anywhere with guaranteed remote cleanup).
 - **Hashing**: `hash_string()`, `hashfile()`, `hashfolder()` (RIPEMD-160 when
-  available, BLAKE2b fallback; stable 40-char hex digests cross-platform).
+  available, BLAKE2b fallback; stable 40-char hex digests cross-platform), plus
+  `sha256_file()` for the SHA-256 a model mirror or a checksum file publishes.
 - **Configuration loading**: `get_config()` with a deterministic fallback order,
   JSON/YAML file (or folder), then `.env` files, then process environment.
   `allow_ambient_env=False` drops that last step down to the named `.env`
@@ -94,15 +96,26 @@ dependency, pure-Python across macOS / Linux / Windows.
   (accent-folding, filesystem-safe slugs).
 - **Downloads and networking**: `download_file()` (streaming with flat
   memory and an adaptive block size, resumable through a `.part` sidecar and
-  HTTP `Range`, retried with backoff, renamed into place only once complete,
+  HTTP `Range`, retried with jittered backoff, renamed into place only once complete,
   optionally `sha256`-verified, skipped when the file is already there,
   progress bar; returns `{path, content_type, bytes, sha256, resumed}`),
+  `adaptive_chunk_size()` (the read-block rule it uses),
   `progress_bar()` (shared byte-scaled `tqdm` factory, auto-quiet off-TTY),
-  `is_working_url()`, `get_user_ip()`.
+  `is_working_url()`, `get_user_ip()`. A download retries only after a transient
+  failure (a timeout, a dropped connection, a body shorter than announced, a
+  408/425/429/5xx), waiting a random time no shorter than the server's
+  `Retry-After`. A 404 fails at once. Each request names itself with an honest
+  `User-Agent`.
 - **Folder reporting and archiving**: `folder_description()` (size map,
-  Bootstrap `index.html`, and `description.json`), `zip_folder()` and its inverse `unzip_folder()`
+  Bootstrap `index.html` plus `description.json`; hidden files and hidden
+  directories such as `.git/` stay out unless `skip_hidden=False`), `zip_folder()` and its inverse `unzip_folder()`
   (refuses members that would escape the destination, idempotent on a
   populated folder).
+- **Command lines**: `os_helper.envelope`, imported by name since it needs
+  `click`, gives a brick's CLI the suite's output contract. Its `Group` wraps
+  every JSON result in `{ok, data, error}` (`emit()`, `fail()`), prints an
+  outside failure as one line on stderr with exit 1. A real bug keeps its
+  traceback. Ctrl-C exits 130.
 - **Durations and timestamps**: `now_string()`, `format_size()`, `time2str()`,
   `str2time()`.
 - **Timing and profiling**: `wall_timer()`, `cpu_timer()`, `gpu_timer()` (CUDA

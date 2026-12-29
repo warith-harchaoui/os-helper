@@ -65,10 +65,12 @@ packages depend on `import os_helper`, so the web stack is opt-in.
 | Walk / clean a tree | `recursive_glob`, `remove_files`, `remove_directory` |
 | Safe temp file / folder | `temporary_filename`, `temporary_folder` |
 | Hash a string / file / folder | `hash_string`, `hashfile`, `hashfolder` |
+| SHA-256 of a file (a published checksum) | `sha256_file` |
 | Split or join a path | `folder_name_ext`, `join` |
 | Format bytes / parse-print a duration | `format_size`, `time2str`, `str2time` |
 | Is this URL alive | `is_working_url` |
-| Download a file | `download_file` |
+| Download a file (resumed, retried, verified) | `download_file` |
+| JSON result and one-line error from a click CLI | `os_helper.envelope` (`Group`, `emit`, `fail`) |
 | Load a YAML/JSON/env config | `get_config` |
 | Zip a folder | `zip_folder` |
 | Unzip an archive safely (no path escape) | `unzip_folder` |

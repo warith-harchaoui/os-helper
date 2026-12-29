@@ -31,7 +31,7 @@ import requests
 from os_helper import misc_utils as mu
 
 # ---------------------------------------------------------------------------
-# now_string / folder_description / progress_bar / _adaptive_chunk_size
+# now_string / folder_description / progress_bar / adaptive_chunk_size
 # ---------------------------------------------------------------------------
 
 
@@ -88,6 +88,37 @@ def test_folder_description_recursive_and_flat(tmp_path) -> None:
     assert not (flat_dir / "description.json").exists()
 
 
+def test_folder_description_skips_hidden_dirs_unless_told(tmp_path) -> None:
+    """Hidden files and hidden directories stay out by default; False lists all."""
+    root = tmp_path / "tree"
+    (root / ".git" / "objects").mkdir(parents=True)
+    (root / ".git" / "objects" / "pack").write_text("x")
+    (root / "src").mkdir()
+    (root / "src" / "main.py").write_text("print()")
+    (root / ".env").write_text("K=V")
+    shown = mu.folder_description(str(root), index_html=False, description_json=False)
+    assert set(shown) == {os.path.join("src", "main.py")}
+    everything = mu.folder_description(str(root), index_html=False, description_json=False, skip_hidden=False)
+    assert set(everything) == {
+        os.path.join("src", "main.py"),
+        ".env",
+        os.path.join(".git", "objects", "pack"),
+    }
+
+
+def test_folder_name_ext_hidden_file_has_no_extension(tmp_path) -> None:
+    from os_helper import path_utils as pu
+
+    assert pu.folder_name_ext(str(tmp_path / ".hidden"))[1:] == (".hidden", "")
+    assert pu.folder_name_ext(str(tmp_path / ".bashrc.bak"))[1:] == (".bashrc", "bak")
+
+
+def test_adaptive_chunk_size_is_public() -> None:
+    import os_helper as osh
+
+    assert osh.adaptive_chunk_size is mu.adaptive_chunk_size
+
+
 def test_progress_bar_and_adaptive_chunk_size(monkeypatch: pytest.MonkeyPatch) -> None:
     # progress_bar: explicit disable is honoured verbatim, known total wired through.
     bar = mu.progress_bar(total=2048, desc="x", disable=True)
@@ -100,17 +131,17 @@ def test_progress_bar_and_adaptive_chunk_size(monkeypatch: pytest.MonkeyPatch) -
     assert off.disable is True
     off.close()
 
-    # _adaptive_chunk_size: scales toward ~512 chunks, clamped [64 KiB, 4 MiB].
+    # adaptive_chunk_size: scales toward ~512 chunks, clamped [64 KiB, 4 MiB].
     lo, hi, default = 64 * 1024, 4 * 1024 * 1024, 1 << 20
     # ~750 MB -> 786432000 // 512 = 1_536_000 B, inside the clamp window.
-    assert mu._adaptive_chunk_size(750 * 1024 * 1024) == 1_536_000
+    assert mu.adaptive_chunk_size(750 * 1024 * 1024) == 1_536_000
     # 5 GB -> would be ~10 MiB, clamped down to the 4 MiB ceiling.
-    assert mu._adaptive_chunk_size(5 * 1024**3) == hi
+    assert mu.adaptive_chunk_size(5 * 1024**3) == hi
     # 10 KB -> would be tiny, clamped up to the 64 KiB floor so it still streams.
-    assert mu._adaptive_chunk_size(10 * 1024) == lo
+    assert mu.adaptive_chunk_size(10 * 1024) == lo
     # Unknown / zero size (server sent no Content-Length) -> fixed 1 MiB fallback.
-    assert mu._adaptive_chunk_size(None) == default
-    assert mu._adaptive_chunk_size(0) == default
+    assert mu.adaptive_chunk_size(None) == default
+    assert mu.adaptive_chunk_size(0) == default
 
 
 # ---------------------------------------------------------------------------
@@ -495,6 +526,122 @@ def test_download_file_retries_then_succeeds_or_raises_when_exhausted(
     never_dest = str(tmp_path / "never.bin")
     with pytest.raises(requests.ConnectionError):
         mu.download_file("https://example.invalid/never.bin", never_dest, progress=False, retries=1)
+
+
+
+class _StatusResp:
+    """An answer with a bare status, e.g. 404 or 503, and optional headers."""
+
+    def __init__(self, status: int, headers: dict[str, str] | None = None) -> None:
+        self.status_code = status
+        self.headers = headers or {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code}", response=self)
+
+
+class _ShortResp(_StreamResp):
+    """Announces the full size but stops early, as a connection closed mid-body."""
+
+    def iter_content(self, chunk_size=1):
+        yield self._body[: len(self._body) // 2]
+
+
+def test_download_file_does_not_retry_a_permanent_refusal(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """A 404 answers the same again: one request, then the error."""
+    monkeypatch.setattr(mu.time, "sleep", lambda s: None)
+    calls = {"n": 0}
+
+    def _gone(*a, **k):
+        calls["n"] += 1
+        return _StatusResp(404)
+
+    monkeypatch.setattr(mu.requests, "get", _gone)
+    with pytest.raises(requests.HTTPError):
+        mu.download_file("https://example.invalid/gone.bin", str(tmp_path / "g.bin"), progress=False, check_url=False)
+    assert calls["n"] == 1
+
+
+def test_download_file_waits_at_least_retry_after(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """A 503 is retried, and the wait never undercuts the server's Retry-After."""
+    waits: list[float] = []
+    monkeypatch.setattr(mu.time, "sleep", waits.append)
+    answers = iter([_StatusResp(503, {"Retry-After": "42"}), _StreamResp(b"served")])
+    monkeypatch.setattr(mu.requests, "get", lambda *a, **k: next(answers))
+    meta = mu.download_file("https://example.invalid/busy.bin", str(tmp_path / "b.bin"), progress=False, check_url=False)
+    assert meta["bytes"] == len(b"served")
+    assert len(waits) == 1 and waits[0] >= 42
+
+
+def test_download_file_backoff_is_jittered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two failures at the same attempt do not wait the same time."""
+    assert len({round(mu._backoff(2), 6) for _ in range(20)}) > 1
+    assert all(0 <= mu._backoff(3) <= mu._BACKOFF_BASE * 2**3 for _ in range(50))
+
+
+def test_download_file_never_finalizes_a_short_body(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """A body shorter than its Content-Length is resumed, not renamed as done."""
+    monkeypatch.setattr(mu.time, "sleep", lambda s: None)
+    payload = b"0123456789" * 10
+    resume = _range_aware_get(payload)
+    calls = {"n": 0}
+
+    def _get(*a, **k):
+        calls["n"] += 1
+        return _ShortResp(payload) if calls["n"] == 1 else resume(*a, **k)
+
+    monkeypatch.setattr(mu.requests, "get", _get)
+    dest = tmp_path / "short.bin"
+    meta = mu.download_file("https://example.invalid/short.bin", str(dest), progress=False, check_url=False)
+    assert dest.read_bytes() == payload and meta["resumed"] is True and calls["n"] == 2
+
+
+def test_download_file_restarts_on_range_not_satisfiable(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """A 416 on resume drops the sidecar and downloads from zero."""
+    monkeypatch.setattr(mu.time, "sleep", lambda s: None)
+    payload = b"fresh body"
+    dest = tmp_path / "r416.bin"
+    (tmp_path / "r416.bin.part").write_bytes(b"stale sidecar longer than the file")
+
+    def _get(*a, **k):
+        # Like a real server: the same Range gets the same 416, every time.
+        return _StatusResp(416) if "Range" in (k.get("headers") or {}) else _StreamResp(payload)
+
+    monkeypatch.setattr(mu.requests, "get", _get)
+    mu.download_file("https://example.invalid/r416.bin", str(dest), progress=False, check_url=False)
+    assert dest.read_bytes() == payload
+
+
+def test_download_file_sends_an_honest_user_agent(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    seen: dict = {}
+
+    def _get(*a, **k):
+        seen.update(k.get("headers") or {})
+        return _StreamResp(b"x")
+
+    monkeypatch.setattr(mu.requests, "get", _get)
+    mu.download_file("https://example.invalid/ua.bin", str(tmp_path / "ua.bin"), progress=False, check_url=False)
+    assert seen["User-Agent"].startswith("os-helper/")
+
+
+def test_download_file_dead_url_raises_even_without_assertions(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """The precheck raises explicitly, so ``python -O`` cannot strip it."""
+    monkeypatch.setattr(mu, "is_working_url", lambda url: False)
+    with pytest.raises(AssertionError, match="is not working"):
+        mu.download_file("https://example.invalid/dead.bin", str(tmp_path / "d.bin"), progress=False)
+
+
+def test_sha256_file_is_public() -> None:
+    import os_helper as osh
+
+    assert osh.sha256_file is mu.sha256_file
 
 
 # ---------------------------------------------------------------------------

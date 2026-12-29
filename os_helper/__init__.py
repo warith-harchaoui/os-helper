@@ -86,6 +86,7 @@ from .logging_utils import (
     warning,
 )
 from .misc_utils import (
+    adaptive_chunk_size,
     download_file,
     folder_description,
     format_size,
@@ -93,6 +94,7 @@ from .misc_utils import (
     is_working_url,
     now_string,
     progress_bar,
+    sha256_file,
     str2time,
     time2str,
     unzip_folder,
@@ -232,7 +234,9 @@ __all__ = [
     "is_working_url",
     "unzip_folder",
     "zip_folder",
+    "adaptive_chunk_size",
     "download_file",
+    "sha256_file",
     "progress_bar",
     "time2str",
     "str2time",

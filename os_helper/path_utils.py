@@ -53,7 +53,8 @@ def folder_name_ext(path: str, checkpath: bool = False) -> tuple[str, str, str]:
 
     Returns an empty extension for:
     - directories,
-    - files whose basename contains no dot.
+    - files whose basename contains no dot,
+    - hidden files with no other dot (``.bashrc`` is a name, not an extension).
 
     Parameters
     ----------
@@ -92,8 +93,9 @@ def folder_name_ext(path: str, checkpath: bool = False) -> tuple[str, str, str]:
     if os.path.isdir(path):
         return base_folder, basename, ""
 
-    # A basename with no dot (e.g. ``README``) also has no extension.
-    if "." not in basename:
+    # A basename with no dot (e.g. ``README``) also has no extension, nor does a
+    # hidden file whose only dot is its leading one (``.bashrc``).
+    if "." not in basename.lstrip("."):
         return base_folder, basename, ""
 
     # Split on the LAST dot only: this preserves multi-part names such as
