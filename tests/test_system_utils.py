@@ -116,7 +116,7 @@ def _capture_popen_args(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]
     class _FakeProc:
         returncode = 0
 
-        def communicate(self):
+        def communicate(self, input=None, timeout=None):
             return b"", b""
 
     def _fake_popen(args, **kwargs):

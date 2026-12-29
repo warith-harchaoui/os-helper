@@ -61,6 +61,7 @@ packages depend on `import os_helper`, so the web stack is opt-in.
 |--------|---------|
 | Machine / OS facts | `hardware_info`, `platform_name`, `gpus` |
 | How many parallel workers to use | `get_nb_workers` |
+| Run a program, whatever quotes, apostrophes or spaces its arguments hold | `system` (argv list or `values=` template), `split_command`, `command_line` |
 | Does this file / folder exist, how big | `file_exists`, `dir_exists`, `size_file` |
 | Walk / clean a tree | `recursive_glob`, `remove_files`, `remove_directory` |
 | Safe temp file / folder | `temporary_filename`, `temporary_folder` |

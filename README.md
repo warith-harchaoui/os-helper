@@ -65,9 +65,13 @@ dependency, pure-Python across macOS / Linux / Windows.
 - **Process and command execution**: `system()` (shell-free `subprocess`, captured
   stdout/stderr, optional exit-code and expected-output checks), `openfile()`
   (open with the OS default app), `getpid()`, `get_nb_workers()` (scikit-learn
-  `n_jobs` convention, `NB_WORKERS`-overridable). `system()` takes a command
-  string or its argv list; a list reaches the program untouched, quotes
-  included, on Windows too.
+  `n_jobs` convention, `NB_WORKERS`-overridable). `system()` takes an argv
+  list, a quoted string or a template filled through `values=`
+  (`system("ffmpeg -i {src} {dst}", values={...})`). Apostrophes, quotes,
+  backslashes, accents and spaces reach the program as written: no shell ever
+  runs, so `|`, `$VAR` or `; rm` stay plain text. `split_command()` and
+  `command_line()` split and quote a command line by the platform's own rules
+  (POSIX, or the Windows C runtime's), each the inverse of the other.
 - **Processes and locks**: `processes_matching()` (the cross-platform `pgrep -f`),
   `lower_priority()` (nice 10, or the below-normal class on Windows),
   `file_lock()` / `try_lock()` (one copy of a job at a time, `fcntl` or `msvcrt`).

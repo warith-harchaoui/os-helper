@@ -69,9 +69,14 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   stdout/stderr capturés, vérifications optionnelles du code de sortie et de la
   sortie attendue), `openfile()` (ouvre avec l'application par défaut de l'OS),
   `getpid()`, `get_nb_workers()` (convention `n_jobs` de scikit-learn,
-  surchargeable via `NB_WORKERS`). `system()` prend une commande en texte ou sa
-  liste d'arguments ; une liste arrive au programme intacte, guillemets compris,
-  sous Windows aussi.
+  surchargeable via `NB_WORKERS`). `system()` prend une liste d'arguments, une
+  chaîne entre guillemets ou un gabarit rempli par `values=`
+  (`system("ffmpeg -i {src} {dst}", values={...})`). Apostrophes, guillemets,
+  barres obliques inverses, accents et espaces arrivent au programme tels
+  quels : aucun shell ne tourne, donc `|`, `$VAR` ou `; rm` restent du texte.
+  `split_command()` et `command_line()` découpent et citent une ligne de
+  commande selon les règles de la plateforme (POSIX, ou celles du runtime C de
+  Windows), chacune l'inverse de l'autre.
 - **Processus et verrous** : `processes_matching()` (le `pgrep -f` de tous les
   systèmes), `lower_priority()` (nice 10, ou la classe inférieure à la normale
   sous Windows), `file_lock()` / `try_lock()` (un seul exemplaire d'une tâche à la

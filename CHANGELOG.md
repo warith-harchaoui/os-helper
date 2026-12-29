@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`system()` takes an argv list as well as a string.** A list reaches the program untouched. On Windows the string form strips one pair of quotes per token, so a `schtasks /TR` path holding a space lost the quotes it needs. The new `env=` sets the child's environment and `timeout=` kills a child that runs too long. The result also carries the exit status under `"code"`.
+- **`system()` delivers each argument byte for byte.** Apostrophes, quotes, backslashes, accents, spaces, tabs and line breaks reach the program as written, whether the command is an argv list, a quoted string or a template. With `values=`, the `{name}` placeholders are filled after the split, so `system("ffmpeg -i {src} {dst}", values={...})` never breaks on `l'été.mp4`. On Windows a string follows the C runtime's own splitting rules, the inverse of `subprocess.list2cmdline`. `split_command()` and `command_line()` are public; each undoes the other on both platforms.
+- **`system()` refuses what it cannot run faithfully.** An unclosed quote, a NUL byte, an empty command or a `None` argument raises an error that says what to write instead. A string holding `|`, `>`, `$VAR`, `*` or `~/` logs a warning, because no shell runs to interpret it.
+- **`system(stdin=...)`** feeds text or bytes to the child. Without it the child reads an empty input, so a program waiting for a keypress no longer hangs the caller.
 
 ## [4.4.0] - 2026-12-29
 

@@ -32,13 +32,15 @@ from __future__ import annotations
 import logging
 import os
 import platform
+import re
 import shlex
+import subprocess
 import sys
 
 # We use ``Popen`` directly (rather than ``subprocess.run``) so callers get
 # both captured stdout and stderr back as a dict without extra plumbing.
 from collections.abc import Mapping, Sequence
-from subprocess import PIPE, Popen, TimeoutExpired
+from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired
 
 from .path_utils import dir_exists, file_exists
 from .string_utils import emptystring
@@ -162,54 +164,363 @@ def getpid() -> str:
     return str(os.getpid())
 
 
-def _strip_shell_quotes(token: str) -> str:
-    """Remove one matching pair of surrounding quote characters, if present.
+# Tokens a shell would interpret but ``system()`` passes on literally, since
+# it never opens a shell: ``"ls *.md | wc -l"`` hands ``ls`` five literal words.
+_SHELL_OPERATORS = frozenset(
+    {"|", "||", "&", "&&", ";", ";;", "<", ">", ">>", "2>", "2>>", "&>", "2>&1", "1>&2"}
+)
 
-    Companion to ``shlex.split(cmd, posix=False)`` on Windows: that mode
-    leaves the grouping quotes in the token instead of consuming them (the
-    POSIX-mode default), since disabling it is what keeps backslashes intact.
+# ``{name}`` placeholders of a ``values=`` template; ``{{`` and ``}}`` stand
+# for literal braces, as in :meth:`str.format`. Any other brace is left alone.
+_PLACEHOLDER = re.compile(r"\{\{|\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+# What separates two arguments on a Windows command line.
+_WINDOWS_BLANKS = " \t"
+
+
+def _split_windows(cmd: str) -> list[str]:
+    r"""Split a command line exactly as the Microsoft C runtime does.
+
+    These are the ``CommandLineToArgvW`` rules, the ones every Windows program
+    built with MSVC applies to its own command line, and the exact inverse of
+    :func:`subprocess.list2cmdline`, which Python uses to pass an argv list on
+    Windows. Backslashes are literal unless they precede a double quote:
+    ``2n`` backslashes and a quote give ``n`` backslashes and toggle quoting,
+    ``2n + 1`` give ``n`` backslashes and a literal quote. Inside quotes,
+    ``""`` is one literal quote. A single quote means nothing.
 
     Parameters
     ----------
-    token : str
-        One argv token as returned by ``shlex.split(..., posix=False)``.
+    cmd : str
+        The command line.
+
+    Returns
+    -------
+    list of str
+        The argv.
+
+    Raises
+    ------
+    ValueError
+        If a double quote is left open. The C runtime would run on to the end
+        of the line; a command that lost its closing quote is a bug to report.
+
+    Examples
+    --------
+    >>> _split_windows(r'"abc" d e')
+    ['abc', 'd', 'e']
+    >>> _split_windows(r'a\\\b d"e f"g h')
+    ['a\\\\\\b', 'de fg', 'h']
+    >>> _split_windows(r'a\\\"b c d')
+    ['a\\"b', 'c', 'd']
+    >>> _split_windows(r'a\\\\"b c" d e')
+    ['a\\\\b c', 'd', 'e']
+    >>> _split_windows("it's  plain \"\"")
+    ["it's", 'plain', '']
+    """
+    argv: list[str] = []
+    i, n = 0, len(cmd)
+    while True:
+        while i < n and cmd[i] in _WINDOWS_BLANKS:
+            i += 1
+        if i >= n:
+            return argv
+        arg: list[str] = []
+        quoted = False
+        while i < n and (quoted or cmd[i] not in _WINDOWS_BLANKS):
+            char = cmd[i]
+            if char == "\\":
+                j = i
+                while j < n and cmd[j] == "\\":
+                    j += 1
+                run = j - i
+                if j < n and cmd[j] == '"':
+                    # Backslashes before a quote are halved; an odd one escapes it.
+                    arg.append("\\" * (run // 2))
+                    if run % 2:
+                        arg.append('"')
+                        j += 1
+                else:
+                    arg.append("\\" * run)
+                i = j
+            elif char == '"':
+                if quoted and i + 1 < n and cmd[i + 1] == '"':
+                    arg.append('"')  # "" inside quotes: one literal quote
+                    i += 2
+                else:
+                    quoted = not quoted
+                    i += 1
+            else:
+                arg.append(char)
+                i += 1
+        if quoted:
+            raise ValueError("no closing quotation")
+        argv.append("".join(arg))
+
+
+def split_command(cmd: str, *, windows_rules: bool | None = None) -> list[str]:
+    """Split a command string into the argv :func:`system` runs.
+
+    POSIX systems follow :func:`shlex.split` (quotes group, a backslash
+    escapes). Windows follows the C runtime's own rules (see
+    :func:`_split_windows`), so ``C:\\bin\\tool.exe`` keeps its backslashes and a
+    single quote is an ordinary character. :func:`command_line` is the
+    inverse on both: ``split_command(command_line(argv)) == argv``.
+
+    Parameters
+    ----------
+    cmd : str
+        The command line.
+    windows_rules : bool or None, optional
+        Force one rule set; ``None`` (default) picks the running platform's.
+
+    Returns
+    -------
+    list of str
+        The argv, never empty.
+
+    Raises
+    ------
+    ValueError
+        If the string is empty or a quote is left open (typically an
+        apostrophe inside an interpolated filename such as ``l'été.mp4``).
+        The message names the two forms that cannot fail this way.
+
+    Examples
+    --------
+    >>> split_command("ffmpeg -i 'l’été 2026.mp4' \\"out put.mp3\\"", windows_rules=False)
+    ['ffmpeg', '-i', 'l’été 2026.mp4', 'out put.mp3']
+    >>> split_command(r'C:\\bin\\x.exe "a b"', windows_rules=True)
+    ['C:\\\\bin\\\\x.exe', 'a b']
+    """
+    use_windows = windows() if windows_rules is None else windows_rules
+    try:
+        argv = _split_windows(cmd) if use_windows else shlex.split(cmd)
+    except ValueError as exc:
+        raise ValueError(
+            f"system(): cannot split {cmd!r} ({exc}). An apostrophe or a quote inside "
+            "a value breaks a command string; pass an argv list, or a template with "
+            "values=, e.g. system('ffmpeg -i {src} {dst}', values={'src': a, 'dst': b})."
+        ) from exc
+    if not argv:
+        raise ValueError("system(): empty command")
+    return argv
+
+
+def command_line(argv: Sequence[object], *, windows_rules: bool | None = None) -> str:
+    """Quote an argv into one string that :func:`split_command` gives back exactly.
+
+    For a log line, a copy-paste into a terminal or a command stored as text.
+    POSIX quoting is :func:`shlex.join`; Windows quoting is
+    :func:`subprocess.list2cmdline`, the one Python itself applies there.
+
+    Parameters
+    ----------
+    argv : sequence
+        The arguments; each goes through :func:`_argument`.
+    windows_rules : bool or None, optional
+        Force one rule set; ``None`` (default) picks the running platform's.
 
     Returns
     -------
     str
-        ``token`` with its wrapping ``"`` or ``'`` pair removed, unchanged
-        otherwise.
+        The quoted command line.
+
+    Examples
+    --------
+    >>> command_line(["echo", "it's", "a b", ""], windows_rules=False)
+    'echo \\'it\\'"\\'"\\'s\\' \\'a b\\' \\'\\''
+    >>> command_line(["echo", 'say "hi"', "C:\\\\a b\\\\"], windows_rules=True)
+    'echo "say \\\\"hi\\\\"" "C:\\\\a b\\\\\\\\"'
     """
-    if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"'":
-        return token[1:-1]
-    return token
+    args = [_argument(a, i) for i, a in enumerate(argv)]
+    use_windows = windows() if windows_rules is None else windows_rules
+    return subprocess.list2cmdline(args) if use_windows else shlex.join(args)
+
+
+def _argument(value: object, index: int) -> str:
+    """Turn one argv element into the text the child receives.
+
+    Parameters
+    ----------
+    value : object
+        A ``str``, an ``os.PathLike`` (``pathlib.Path``), ``bytes`` (decoded
+        as the filesystem does), or a number.
+    index : int
+        Its position, for the error message.
+
+    Returns
+    -------
+    str
+        The argument.
+
+    Raises
+    ------
+    TypeError
+        For ``None`` or any other type: ``str(None)`` would run the program
+        with the word ``None``, which hides the caller's bug.
+    ValueError
+        If the argument holds a NUL byte, which no operating system can pass.
+
+    Examples
+    --------
+    >>> from pathlib import Path
+    >>> _argument(Path("dossier d'été") / "a.txt", 1), _argument(3, 2)
+    ("dossier d'été/a.txt", '3')
+    """
+    if isinstance(value, str):
+        text = value
+    elif isinstance(value, (bytes, os.PathLike)):
+        text = os.fsdecode(value)
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        text = str(value)
+    else:
+        raise TypeError(
+            f"system(): argument {index} is {type(value).__name__} ({value!r}); "
+            "pass str, bytes, a path or a number"
+        )
+    if "\x00" in text:
+        raise ValueError(f"system(): argument {index} holds a NUL byte: {text!r}")
+    return text
+
+
+def _fill_placeholders(token: str, values: Mapping[str, object]) -> str:
+    """Replace each ``{name}`` of one argv token with the text of ``values[name]``.
+
+    The value lands inside the token as it is: it is never split again, so an
+    apostrophe, a space, a quote or a ``$`` in a filename stays part of that
+    one argument. Only ``{identifier}`` is a placeholder; any other brace (a
+    dict literal in a ``python -c`` script, a JSON body) is left alone, and
+    ``{{`` / ``}}`` give a literal brace.
+
+    Parameters
+    ----------
+    token : str
+        One argv token, already split from the template.
+    values : mapping
+        Placeholder name to value; each value goes through :func:`_argument`.
+
+    Returns
+    -------
+    str
+        The token with its placeholders filled.
+
+    Raises
+    ------
+    KeyError
+        If the token names a placeholder that ``values`` lacks.
+
+    Examples
+    --------
+    >>> _fill_placeholders("--out={dst}", {"dst": "l'été 2026.mp3"})
+    "--out=l'été 2026.mp3"
+    >>> _fill_placeholders("{{literal}} {'k': 1}", {})
+    "{literal} {'k': 1}"
+    """
+
+    def _one(match: re.Match[str]) -> str:
+        """Return the text for one placeholder or escaped brace.
+
+        Parameters
+        ----------
+        match : re.Match
+            A match of ``_PLACEHOLDER``.
+
+        Returns
+        -------
+        str
+            The brace for ``{{`` / ``}}``, the value's text for ``{name}``.
+
+        Raises
+        ------
+        KeyError
+            If ``values`` has no entry for the placeholder.
+        """
+        whole = match.group(0)
+        if whole in ("{{", "}}"):
+            return whole[0]
+        name = match.group(1)
+        if name not in values:
+            raise KeyError(
+                f"system(): placeholder {{{name}}} has no entry in values= (known: {sorted(values)})"
+            )
+        return _argument(values[name], -1)
+
+    return _PLACEHOLDER.sub(_one, token)
+
+
+def _warn_shell_syntax(argv: Sequence[str]) -> None:
+    """Log a warning for tokens a shell would interpret but ``system()`` will not.
+
+    Pipes, redirections, ``&&``, a ``*`` glob, a ``$VAR`` or a leading ``~/``
+    reach the program as literal text, because no shell runs. A warning,
+    never an error: the same token is legitimate when it was quoted on
+    purpose (``grep "|" file``), which a split string can no longer tell.
+
+    Parameters
+    ----------
+    argv : sequence of str
+        The tokens split from the caller's string, before any value is filled
+        in: values are data and never warrant the warning.
+
+    Examples
+    --------
+    >>> _warn_shell_syntax(["ls", "-l"])  # nothing to say
+    """
+    for tok in argv:
+        if tok in _SHELL_OPERATORS:
+            reason = "shell operator"
+        elif "*" in tok:
+            reason = "glob pattern (use osh.recursive_glob)"
+        elif re.search(r"\$[A-Za-z_{(]", tok):
+            reason = "shell expansion (use env= or os.environ)"
+        elif tok == "~" or tok.startswith("~/"):
+            reason = "home shortcut (use os.path.expanduser)"
+        else:
+            continue
+        logger.warning(
+            f"system(): {tok!r} looks like a {reason}; no shell runs, "
+            "so it reaches the program as literal text"
+        )
 
 
 def system(
-    cmd: str | Sequence[str],
+    cmd: str | Sequence[object],
     expected_output: str = "",
     check_exitcode: bool = True,
     check_empty: bool = False,
     *,
     env: Mapping[str, str] | None = None,
     timeout: float | None = None,
+    values: Mapping[str, object] | None = None,
+    stdin: str | bytes | None = None,
 ) -> dict:
     """
-    Run a command via ``subprocess`` and capture its output.
+    Run a program, never through a shell, and capture its output.
 
-    A string is parsed with :func:`shlex.split` and executed without spawning
-    an actual shell (``shell=False``), which avoids shell-injection pitfalls
-    while still accepting a familiar command string. A list is the argv
-    itself and goes to the process untouched: no split, no quote removal, so
-    an argument that must keep its quotes (``schtasks /TR "C:\\a b\\job.cmd"``)
-    or that holds a space reaches the program exactly as written, on Windows
-    too.
+    Three ways to write the command, from the safest:
+
+    - **An argv list**, ``["ffmpeg", "-i", src, dst]``: each element reaches
+      the program as one argument, byte for byte, whatever apostrophes,
+      quotes, spaces, accents, backslashes or ``$`` it holds. A
+      ``pathlib.Path``, ``bytes`` or a number is accepted.
+    - **A template with values=**, ``system("ffmpeg -i {src} {dst}",
+      values={"src": a, "dst": b})``: the string is split first, then each
+      placeholder is filled with its value, which is never split again.
+    - **A plain string**, split by :func:`split_command` (POSIX rules on Unix,
+      the C runtime's on Windows). Quote what holds a space; an apostrophe in
+      an interpolated filename breaks the split and raises.
+
+    No shell ever runs (``shell=False``): ``|``, ``>``, ``;``, ``&&``,
+    ``$VAR``, ``$(…)``, a backquote, ``*`` and ``~`` reach the program as
+    plain text, which is what makes injection impossible. A string holding
+    such a token logs a warning. For a real pipeline, ask for a shell
+    explicitly: ``system(["sh", "-c", script])``.
 
     Parameters
     ----------
-    cmd : str or sequence of str
-        Command line to execute (e.g., ``"ffmpeg -i in.mp4 out.mp3"``), or its
-        argv (``["ffmpeg", "-i", "in.mp4", "out.mp3"]``).
+    cmd : str or sequence
+        The command: a string, a template (with ``values``) or an argv list.
     expected_output : str, optional
         If non-empty, a file or directory path expected to be present once
         the command completes successfully.
@@ -225,6 +536,14 @@ def system(
     timeout : float, optional
         Seconds before the child is killed and :class:`subprocess.TimeoutExpired`
         raised; by default the call waits as long as the child runs.
+    values : mapping, optional
+        Turns ``cmd`` into a template: ``{name}`` in a token is replaced by
+        the value's text, never split again. ``{{`` and ``}}`` give literal
+        braces; other braces are left alone. Also fills an argv list.
+    stdin : str or bytes, optional
+        Data written to the child's standard input (``str`` as UTF-8), e.g. an
+        SVG piped into ``rsvg-convert``. Without it the child reads an empty
+        input, so a program that waits for a keypress never hangs the caller.
 
     Returns
     -------
@@ -235,39 +554,55 @@ def system(
     ------
     AssertionError
         If the exit code check or the expected-output check fails.
+    ValueError
+        If the command is empty or leaves a quote open, or an argument holds a
+        NUL byte.
+    TypeError
+        If an argument is ``None`` or of a type that has no text form.
+    KeyError
+        If a template names a placeholder that ``values`` lacks.
+    FileNotFoundError
+        If the program is not found; the message names it.
     subprocess.TimeoutExpired
         If *timeout* passes first; the child is killed before this is raised.
+
+    Examples
+    --------
+    >>> import sys
+    >>> system([sys.executable, "-c", "import sys; print(sys.argv[1])", "l'été \\"ok\\""])["out"].strip()
+    'l\\'été "ok"'
     """
-    shown = cmd if isinstance(cmd, str) else shlex.join(list(cmd))
+    if isinstance(cmd, str):
+        tokens = split_command(cmd)
+        _warn_shell_syntax(tokens)
+    elif isinstance(cmd, (bytes, os.PathLike)):
+        tokens = [_argument(cmd, 0)]  # one program path, run without arguments
+    else:
+        tokens = [_argument(a, i) for i, a in enumerate(cmd)]
+        if not tokens:
+            raise ValueError("system(): empty command")
+    argv = [_fill_placeholders(tok, values) for tok in tokens] if values is not None else tokens
+    shown = command_line(argv)
     logger.info(f"Executing system command: {shown}")
 
-    # ``shlex.split`` turns the string into an argv list; combined with
-    # ``shell=False`` below this sidesteps shell-injection entirely.
-    # ``shlex``'s default POSIX mode treats backslash as an escape character
-    # that gets consumed wherever it appears, including inside a quoted
-    # argument. On Windows every path (``sys.executable``, a temp file
-    # embedded in an inline ``-c`` script, ...) is full of backslashes, so a
-    # POSIX split silently corrupts them -- either mangling the executable
-    # path outright, or doubling backslashes an argument already escaped
-    # correctly for its own consumer. ``posix=False`` disables backslash
-    # processing entirely (Windows command lines have no such escape
-    # convention), at the cost of leaving the grouping quote characters in
-    # place, so we strip one matching pair off each token ourselves.
-    if not isinstance(cmd, str):
-        args = [str(a) for a in cmd]
-    elif windows():
-        args = [_strip_shell_quotes(tok) for tok in shlex.split(cmd, posix=False)]
-    else:
-        args = shlex.split(cmd)
-    proc = Popen(
-        args, stdout=PIPE, stderr=PIPE, shell=False, env=dict(env) if env is not None else None
-    )
-    # ``communicate`` blocks until completion and drains both pipes, avoiding
-    # the classic deadlock where a full pipe buffer stalls the child.
+    data = stdin.encode("utf-8") if isinstance(stdin, str) else stdin
     try:
-        out_bytes, err_bytes = (
-            proc.communicate() if timeout is None else proc.communicate(timeout=timeout)
+        proc = Popen(
+            argv,
+            stdin=PIPE if data is not None else DEVNULL,
+            stdout=PIPE,
+            stderr=PIPE,
+            shell=False,
+            env=dict(env) if env is not None else None,
         )
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"system(): program {argv[0]!r} not found (check PATH or the path)"
+        ) from exc
+    # ``communicate`` writes stdin, then drains both pipes until the child
+    # exits, avoiding the deadlock where a full pipe buffer stalls the child.
+    try:
+        out_bytes, err_bytes = proc.communicate(input=data, timeout=timeout)
     except TimeoutExpired:
         proc.kill()
         proc.communicate()
