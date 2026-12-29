@@ -133,8 +133,8 @@ def test_a_nul_byte_gives_a_clear_value_error() -> None:
 
 def test_shell_syntax_in_a_string_warns(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger=system_utils.logger.name):
-        out = system_utils.system(f'"{sys.executable}" -c "{ECHO}" "|" ~/x')
-    assert _argv_received(out) == ["|", "~/x"]
+        out = system_utils.system(f'"{sys.executable}" -c "{ECHO}" "|" ~/')
+    assert _argv_received(out) == ["|", "~/"]
     warned = " ".join(r.getMessage() for r in caplog.records)
     assert "shell operator" in warned
     assert "home shortcut" in warned
