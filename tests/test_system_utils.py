@@ -19,7 +19,9 @@ Warith Harchaoui, Ph.D. — https://linkedin.com/in/warith-harchaoui/
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -201,3 +203,37 @@ def test_openfile_dispatches_by_platform(monkeypatch: pytest.MonkeyPatch) -> Non
     )
     system_utils.openfile("C:\\report.pdf")
     assert startfile_calls == ["C:\\report.pdf"]
+
+
+def test_checks_still_raise_under_python_dash_o(tmp_path: Path) -> None:
+    # ``python -O`` strips every ``assert`` statement. The checks the
+    # docstrings promise (a failed command, a missing file or folder) must
+    # raise there too, so each is an explicit ``raise AssertionError``.
+    probe = (
+        "import sys, os_helper as osh\n"
+        "def raises(f, *a, **k):\n"
+        "    try:\n"
+        "        f(*a, **k)\n"
+        "    except AssertionError:\n"
+        "        return True\n"
+        "    return False\n"
+        "missing = 'definitely-missing-os-helper-probe'\n"
+        "ok = [\n"
+        "    raises(osh.system, [sys.executable, '-c', 'raise SystemExit(3)']),\n"
+        "    raises(osh.checkfile, missing),\n"
+        "    raises(osh.folder_name_ext, missing, checkpath=True),\n"
+        "    raises(osh.zip_folder, missing),\n"
+        "    raises(osh.unzip_folder, missing + '.zip'),\n"
+        "]\n"
+        "print(ok)\n"
+        "sys.exit(0 if all(ok) else 1)\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-O", "-c", probe],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr

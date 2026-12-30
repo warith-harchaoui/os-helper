@@ -693,9 +693,10 @@ def system(
     out_str = _decode_output(out_bytes) if out_bytes else ""
     err_str = _decode_output(err_bytes) if err_bytes else ""
 
-    # Optional hard gate on the process exit status.
-    if check_exitcode:
-        assert proc.returncode == 0, f"Command '{shown}' failed with exit code {proc.returncode}"
+    # Optional hard gate on the process exit status: an explicit raise rather
+    # than ``assert``, which ``python -O`` strips.
+    if check_exitcode and proc.returncode != 0:
+        raise AssertionError(f"Command '{shown}' failed with exit code {proc.returncode}")
 
     # When the caller names an expected artefact, verify it actually landed on
     # disk (as a file or a directory) before declaring success.

@@ -45,3 +45,11 @@ def test_asciistring_empty_replacement_still_honours_the_other_flags() -> None:
     # NFKD folds "é" to "e" + a combining acute; the base letter survives and
     # only the mark is dropped, which is the whole point of the normalization.
     assert su.asciistring("Café", replacement_char="", lower=False) == "Cafe"
+
+
+def test_asciistring_drops_every_accent_rather_than_replacing_it() -> None:
+    # NFKD splits "è" into "e" plus a combining grave accent; the accent used to
+    # become the replacement character, so "crème" came back as "cre-me".
+    assert su.asciistring("Café crème") == "cafe-creme"
+    assert su.asciistring("Ça a été dégradé", replacement_char="_") == "ca_a_ete_degrade"
+    assert su.asciistring("Noël à Zürich", lower=False) == "Noel-a-Zurich"

@@ -113,6 +113,10 @@ def asciistring(
     if allow_digits:
         allowed_chars += string.digits
 
+    # Drop the combining marks NFKD split off: "è" is "e" plus a grave accent,
+    # and the accent alone would otherwise become the replacement character.
+    normalized_string = "".join(c for c in normalized_string if not unicodedata.combining(c))
+
     # Optionally convert to lowercase
     if lower:
         normalized_string = normalized_string.lower()

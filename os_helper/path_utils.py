@@ -85,8 +85,8 @@ def folder_name_ext(path: str, checkpath: bool = False) -> tuple[str, str, str]:
     # caller's current working directory.
     path = relative2absolute_path(path)
     # Optional guard: fail loudly when the caller expects the path to exist.
-    if checkpath:
-        assert file_exists(path) or dir_exists(path), f"Path does not exist: {path}"
+    if checkpath and not (file_exists(path) or dir_exists(path)):
+        raise AssertionError(f"Path does not exist: {path}")
 
     base_folder = os.path.dirname(path)
     basename = os.path.basename(path)
@@ -407,12 +407,14 @@ def checkfile(filepath: str, msg: str = "", check_empty: bool = False) -> None:
     """
     # Existence is the primary contract; the caller-supplied ``msg`` is
     # prefixed so the assertion text stays actionable in a stack trace.
-    assert file_exists(filepath), f"{msg} File '{filepath}' does not exist."
+    if not file_exists(filepath):
+        raise AssertionError(f"{msg} File '{filepath}' does not exist.")
     # A zero-byte file often signals a truncated download or a half-written
     # output — treat it as a failure when the caller opts in.
     if check_empty:
         size = size_file(filepath)
-        assert size > 0, f"{msg} File '{filepath}' exists but is empty."
+        if size <= 0:
+            raise AssertionError(f"{msg} File '{filepath}' exists but is empty.")
 
 
 def copyfile(source: str, destination: str) -> None:
@@ -455,9 +457,8 @@ def copyfile(source: str, destination: str) -> None:
         destination_abs = join(destination_abs, filename)
 
     # Guard against a self-copy, which ``shutil`` would happily truncate.
-    assert source_abs != destination_abs, (
-        f"Source and destination paths are the same: '{source_abs}'"
-    )
+    if source_abs == destination_abs:
+        raise AssertionError(f"Source and destination paths are the same: '{source_abs}'")
     try:
         # ``copy2`` preserves metadata (mtime, permissions), unlike ``copy``.
         shutil.copy2(source_abs, destination_abs)
@@ -629,7 +630,8 @@ def make_directory(folder_path: str, exist_ok: bool = True) -> None:
         raise
     # Defensive post-condition: guard against exotic filesystems where the
     # call returns cleanly but the directory is not actually visible.
-    assert dir_exists(folder_path), f"Failed to create directory: '{folder_path}'"
+    if not dir_exists(folder_path):
+        raise AssertionError(f"Failed to create directory: '{folder_path}'")
     # Log only a real creation: an existing folder is the silent success the
     # docstring promises.
     if not existed:

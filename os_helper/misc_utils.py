@@ -168,7 +168,8 @@ def folder_description(
     AssertionError
         If ``path`` does not exist or is not a directory.
     """
-    assert dir_exists(path), f"Folder '{path}' does not exist"
+    if not dir_exists(path):
+        raise AssertionError(f"Folder '{path}' does not exist")
 
     result: dict[str, int] = {}
     # Walk the tree, collecting every visible file's size keyed by its path
@@ -293,7 +294,8 @@ def zip_folder(folder_path: str, zip_file_path: str = "") -> None:
     AssertionError
         If ``folder_path`` does not exist.
     """
-    assert dir_exists(folder_path), f"Folder '{folder_path}' does not exist"
+    if not dir_exists(folder_path):
+        raise AssertionError(f"Folder '{folder_path}' does not exist")
     # Default the archive name to ``<folder>.zip`` sitting next to the folder.
     if emptystring(zip_file_path):
         zip_file_path = folder_path + ".zip"
@@ -349,7 +351,8 @@ def unzip_folder(zip_file_path: str, folder_path: str = "", *, overwrite: bool =
     ValueError
         If a member would escape ``folder_path``, or is a symlink.
     """
-    assert file_exists(zip_file_path), f"Archive '{zip_file_path}' does not exist"
+    if not file_exists(zip_file_path):
+        raise AssertionError(f"Archive '{zip_file_path}' does not exist")
     if emptystring(folder_path):
         folder, name, _ = folder_name_ext(zip_file_path)
         folder_path = os.path.join(folder, name)
@@ -1013,5 +1016,6 @@ def get_user_ip() -> dict[str, str | None]:
 
     # Only fail hard when BOTH lookups came back empty — a single address is
     # still a useful result for the caller.
-    assert any(ip_address.values()), "Failed to retrieve IP address (no IPv4 / IPv6 address found)"
+    if not any(ip_address.values()):
+        raise AssertionError("Failed to retrieve IP address (no IPv4 / IPv6 address found)")
     return ip_address

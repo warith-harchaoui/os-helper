@@ -7,8 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.1] - 2026-12-30
+
 ### Fixed
 
+- **`asciistring()` drops accents instead of replacing them.** Unicode decomposition splits `è` into `e` followed by a combining grave accent. The accent then became the replacement character, so `asciistring("Café crème")` returned `cafe-cre-me`. It now returns `cafe-creme`.
+- **The checks still raise under `python -O`.** `system(check_exitcode=True)`, `checkfile()`, `copyfile()`, `make_directory()`, `folder_name_ext(checkpath=True)`, `folder_description()`, `zip_folder()`, `unzip_folder()` and `get_user_ip()` checked with `assert`, which `python -O` removes. Under `-O` a failed command passed. `unzip_folder()` on a missing archive created an empty folder. Each check now raises `AssertionError` explicitly, the same type as before.
 - **`get_config(allow_ambient_env=False)` counts a key without a value as missing.** A bare `HOST` line in a `.env` file returned `{"host": None}`, a configuration that looked complete. The ambient path never sets such a key, so both paths now list it among the missing keys.
 
 ### Changed
