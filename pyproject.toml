@@ -119,6 +119,9 @@ exclude = ["tests*", "assets*"]
 # The pre-push gate and CI run `mypy os_helper` with this table. The target is
 # the floor of requires-python, so 3.11+ syntax in the library shows up here.
 python_version = "3.10"
+# One platform for every runner: without it, Windows CI reads fcntl as
+# missing and macOS reads msvcrt as missing, so no verdict holds on both.
+platform = "linux"
 ignore_missing_imports = true
 warn_unused_ignores = true
 
