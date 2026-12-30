@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_config(allow_ambient_env=False)` counts a key without a value as missing.** A bare `HOST` line in a `.env` file returned `{"host": None}`, a configuration that looked complete. The ambient path never sets such a key, so both paths now list it among the missing keys.
+
+### Changed
+
+- **mypy checks `os_helper` in the pre-push gate and in CI**, with Python 3.10 as its target, the floor of `requires-python`. Its first run found the bug above.
+
 ## [5.1.0] - 2026-12-30
 
 ### Added

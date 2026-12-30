@@ -373,5 +373,6 @@ class Group(click.Group):
             logger.debug("command failed", exc_info=True)
             _fail_if_json(ctx, type(exc).__name__, str(exc))
             failure = click.ClickException(f"{type(exc).__name__}: {exc}")
-            failure.exit_code = self.exit_codes_on_failure.get(ctx.meta.get(_COMMAND_PATH, ""), 1)
+            # click types exit_code as a ClassVar, yet reads it per instance.
+            failure.exit_code = self.exit_codes_on_failure.get(ctx.meta.get(_COMMAND_PATH, ""), 1)  # type: ignore[misc]
             raise failure from exc

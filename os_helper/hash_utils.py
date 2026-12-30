@@ -38,14 +38,17 @@ from __future__ import annotations
 
 import hashlib
 import os
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from .path_utils import dir_exists, file_exists
 
-# ``hashlib._Hash`` is a private runtime type; guard the import behind
-# TYPE_CHECKING so the annotation never triggers an import at runtime.
-if TYPE_CHECKING:
-    from hashlib import _Hash
+
+class _Hash(Protocol):
+    """What this module asks of an engine: BLAKE2b and ``hashlib.new`` both fit."""
+
+    def update(self, data: bytes, /) -> None: ...
+
+    def hexdigest(self) -> str: ...
 
 
 def _hash_engine() -> _Hash:

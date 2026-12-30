@@ -224,7 +224,7 @@ def temporary_file(
     path: str | None = None
     handle: IO[Any] | None = None
     try:
-        while path is None:
+        while True:
             candidate = relative2absolute_path(
                 os.path.join(folder, random_name(prefix, _dotted(suffix)))
             )
@@ -237,6 +237,7 @@ def temporary_file(
             # name so the handle's ``name`` is the path, not a descriptor.
             os.close(descriptor)
             handle = open(path, mode, encoding=None if "b" in mode else "utf-8")  # noqa: SIM115
+            break
         logger.info(f"Created temporary file: {path}")
         yield handle
     except Exception as e:
@@ -477,9 +478,8 @@ def temporary_remote_file(
     try:
         # Mode A: caller supplied an existing local file. Upload it as-is and
         # leave the local original untouched — only the remote copy is ours.
-        if not emptystring(from_local_file):
-            _do_upload(from_local_file)
-            yield remote_file_path
+        if from_local_file is not None and not emptystring(from_local_file):
+            yield _do_upload(from_local_file)
         # Mode B: synthesize a fresh, uniquely named local temp file, optionally
         # seed it with ``initial_content``, upload, then clean the local copy.
         else:
@@ -492,8 +492,7 @@ def temporary_remote_file(
                 if initial_content is not None:
                     with open(local_path, mode=mode) as fout:
                         fout.write(initial_content)
-                _do_upload(local_path)
-                yield remote_file_path
+                yield _do_upload(local_path)
     finally:
         # Whatever happened above, if an upload succeeded we must tear down the
         # remote artifact — that lifecycle guarantee is this helper's whole point.

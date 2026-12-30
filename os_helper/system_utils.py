@@ -730,7 +730,7 @@ def openfile(filename: str) -> None:
 
     # Windows has a dedicated stdlib call; it needs no external launcher.
     if windows():
-        os.startfile(filename)
+        os.startfile(filename)  # type: ignore[attr-defined,unused-ignore]  # Windows only
         return
 
     # POSIX platforms shell out to their conventional opener.

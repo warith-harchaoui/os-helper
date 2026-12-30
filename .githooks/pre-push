@@ -99,6 +99,9 @@ for sha in $SHAS; do
     echo "[pre-push]   ruff format --check..."
     ruff format --check . || { echo "[pre-push] ruff format failed - push aborted."; exit 1; }
 
+    echo "[pre-push]   mypy..."
+    python -m mypy os_helper || { echo "[pre-push] mypy failed - push aborted."; exit 1; }
+
     echo "[pre-push]   full pytest sweep (unit + integration)..."
     # A gate must never hang. This sweep deliberately clears the marker filter
     # with -m "", which wakes integration tests that reach the network; yt-dlp

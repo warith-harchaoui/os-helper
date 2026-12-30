@@ -851,14 +851,14 @@ def download_file(
     # mere presence means "done" — re-verify the digest when the caller pinned one.
     if not overwrite and file_exists(file_path):
         if sha256 is not None:
-            have = sha256_file(file_path)
-            if have == sha256.lower():
+            digest = sha256_file(file_path)
+            if digest == sha256.lower():
                 logger.info(f"'{file_path}' already present and sha256-verified; skipping download")
                 return {
                     "path": file_path,
                     "content_type": "",
                     "bytes": size_file(file_path),
-                    "sha256": have,
+                    "sha256": digest,
                     "resumed": False,
                 }
             logger.warning(f"'{file_path}' exists but sha256 mismatch; re-downloading")

@@ -78,7 +78,7 @@ mcp = [
 # import always resolves in tests) + the api/gui/mcp stacks (so those
 # surfaces are actually exercised on every push, not silently skipped).
 # No AI inference here, so no DeepEval / Giskard.
-dev = ["pytest>=8", "pytest-timeout>=2.3", "fastapi>=0.110", "uvicorn>=0.29", "httpx>=0.27", "fastmcp>=3.4; python_version < '3.11'", "fastmcp>=4.0; python_version >= '3.11'", "click>=8.1"]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "fastapi>=0.110", "uvicorn>=0.29", "httpx>=0.27", "fastmcp>=3.4; python_version < '3.11'", "fastmcp>=4.0; python_version >= '3.11'", "click>=8.1", "mypy>=1.10"]
 
 [project.scripts]
 # os-helper ships NO command line: it is the suite's library foundation, and a
@@ -114,6 +114,13 @@ exclude = ["tests*", "assets*"]
     "static/d3.v7.min.js",
     "static/d3.LICENSE",
 ]
+
+[tool.mypy]
+# The pre-push gate and CI run `mypy os_helper` with this table. The target is
+# the floor of requires-python, so 3.11+ syntax in the library shows up here.
+python_version = "3.10"
+ignore_missing_imports = true
+warn_unused_ignores = true
 
 [tool.ruff]
 line-length = 100

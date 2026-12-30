@@ -367,7 +367,7 @@ def extract_call_sites(*paths: str | Path) -> set[str]:
             if not isinstance(node, ast.Call):
                 continue
             name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
-            kind = kinds.get(name)
+            kind = kinds.get(name) if isinstance(name, str) else None
             if kind == "single" and node.args:
                 text = literal(node.args[0])
                 if text is not None:

@@ -144,6 +144,19 @@ def test_get_config_default_env_files_reads_dotenv_in_cwd(
     assert config == {"token": "from-default-dotenv"}
 
 
+def test_a_key_named_without_a_value_counts_as_missing(tmp_path) -> None:
+    # A bare ``HOST`` line in a .env file gives python-dotenv a None value.
+    # Read restricted, it once came back as {"host": None}, a config that
+    # looked complete; the ambient path never sets such a key, so both paths
+    # now report it missing.
+    env_path = tmp_path / "bare.env"
+    env_path.write_text("HOST\n")
+    with pytest.raises(RuntimeError, match="host"):
+        config_utils.get_config(
+            ["host"], "database", env_files=[str(env_path)], allow_ambient_env=False
+        )
+
+
 def test_get_config_missing_raises() -> None:
     with pytest.raises(RuntimeError, match="Missing required keys"):
         config_utils.get_config(

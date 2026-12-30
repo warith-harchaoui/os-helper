@@ -102,7 +102,7 @@ def _running_in_notebook() -> bool:
     """Return True if the code appears to run inside a Jupyter notebook."""
     # IPython is an optional dependency; its absence simply means "not a notebook".
     try:
-        from IPython import get_ipython  # type: ignore
+        from IPython import get_ipython
     except Exception:
         return False
 
@@ -177,7 +177,7 @@ class _LiveStreamHandler(logging.StreamHandler):
         super().__init__()
 
     @property
-    def stream(self):  # type: ignore[override]
+    def stream(self):
         """Return the *current* ``sys.stdout``/``sys.stderr`` at emit time."""
         return sys.stdout if self._use_stdout else sys.stderr
 

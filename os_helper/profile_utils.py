@@ -160,7 +160,7 @@ def _resolve_gpu_backend(backend: str) -> Literal["cuda", "mps"]:
     # Import lazily: PyTorch is an optional, heavy dependency and most callers
     # of the wall/cpu timers never need it.
     try:
-        import torch  # type: ignore
+        import torch
     except ImportError as exc:
         raise RuntimeError("gpu_timer requires PyTorch. Install with: pip install torch") from exc
 

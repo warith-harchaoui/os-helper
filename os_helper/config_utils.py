@@ -120,7 +120,7 @@ def _valid_config_file(a_path: str, keys: list[str], config_type: str) -> dict |
 
 
 def _config_from_mapping(
-    keys: list[str], mapping: dict[str, str]
+    keys: list[str], mapping: Mapping[str, str]
 ) -> dict[str, str | int | float] | None:
     """
     Extract configuration from an arbitrary str-to-str mapping.
@@ -143,7 +143,7 @@ def _config_from_mapping(
     dict[str, str | int | float] | None
         A dictionary of key-value pairs if all keys are found, otherwise None.
     """
-    config = {}
+    config: dict[str, str | int | float] = {}
     missing_keys = []
     for key in keys:
         cap_key = key.upper()
@@ -258,7 +258,7 @@ def get_config(
     # Every source looked at, with what came of it: the failure message lists
     # them, so a newcomer sees which file was missing rather than guessing.
     tried: list[str] = []
-    if not emptystring(path):
+    if path is not None and not emptystring(path):
         if file_exists(path):
             config = _valid_config_file(path, keys, config_type)
             if config is not None:
@@ -308,7 +308,8 @@ def get_config(
         merged: dict[str, str] = {}
         for env_file in env_files:
             if file_exists(env_file):
-                merged.update(dotenv_values(env_file))
+                # A bare ``KEY`` line reads as None: missing, as on the ambient path.
+                merged.update({k: v for k, v in dotenv_values(env_file).items() if v is not None})
                 logger.info(f"Loaded env file: {env_file}")
             tried.append(f"{env_file} ({'read' if file_exists(env_file) else 'not found'})")
         config = _config_from_mapping(keys, merged)
