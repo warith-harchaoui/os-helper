@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 
 import pytest
 
@@ -219,7 +220,10 @@ def test_temporary_file_yields_an_open_private_file(tmp_path) -> None:
     with tu.temporary_file(suffix="err", directory=str(tmp_path)) as spool:
         assert spool.name.endswith(".err")
         assert os.path.dirname(spool.name) == str(tmp_path)
-        assert oct(os.stat(spool.name).st_mode & 0o777) == oct(0o600)
+        # Windows has no POSIX mode bits: os.open's 0o600 only clears its
+        # read-only flag, and the user profile's ACL keeps the file private.
+        if sys.platform != "win32":
+            assert oct(os.stat(spool.name).st_mode & 0o777) == oct(0o600)
         spool.write(b"stderr tail")
         spool.seek(0)
         assert spool.read() == b"stderr tail"
