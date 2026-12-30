@@ -76,15 +76,15 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   barres obliques inverses, accents et espaces arrivent au programme tels
   quels : aucun shell ne tourne, donc `|`, `$VAR` ou `; rm` restent du texte.
   `split_command()` et `command_line()` découpent et citent une ligne de
-  commande selon les règles de la plateforme (POSIX, ou celles du runtime C de
-  Windows), chacune l'inverse de l'autre.
+  commande selon les règles de la plateforme (celles de POSIX ou celles du runtime C
+  de Windows), chacune l'inverse de l'autre.
 - **Processus et verrous** : `processes_matching()` (le `pgrep -f` de tous les
-  systèmes), `lower_priority()` (nice 10, ou la classe inférieure à la normale
+  systèmes), `lower_priority()` (nice 10 sous POSIX, la classe inférieure à la normale
   sous Windows), `file_lock()` / `try_lock()` (un seul exemplaire d'une tâche à la
   fois, par `fcntl` ou `msvcrt`), `start_process()` / `stop_process()` (un
   serveur ou un moteur laissé en arrière-plan, sa sortie dans un fichier
   journal, arrêté par terminate puis kill), `which()` (le chemin du programme
-  dans le `PATH`, ou `None`). `system(cwd=...)` lance une commande dans un
+  dans le `PATH`, `None` s'il n'y est pas). `system(cwd=...)` lance une commande dans un
   dossier donné. `system(log=False)` garde la commande hors du journal, pour
   une sonde qui lance souvent la même commande courte.
 - **Requêtes HTTP** : `http_request()` envoie une requête (un corps `json=`,
