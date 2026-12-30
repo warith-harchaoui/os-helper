@@ -602,6 +602,7 @@ def make_directory(folder_path: str, exist_ok: bool = True) -> None:
     -------
     >>> make_directory("/path/to/new_folder")
     """
+    existed = os.path.isdir(folder_path)
     try:
         # ``makedirs`` creates intermediate parents too; ``exist_ok`` decides
         # whether a pre-existing leaf is tolerated or is an error.
@@ -612,4 +613,7 @@ def make_directory(folder_path: str, exist_ok: bool = True) -> None:
     # Defensive post-condition: guard against exotic filesystems where the
     # call returns cleanly but the directory is not actually visible.
     assert dir_exists(folder_path), f"Failed to create directory: '{folder_path}'"
-    logger.info(f"Directory created: '{folder_path}'")
+    # Log only a real creation: an existing folder is the silent success the
+    # docstring promises.
+    if not existed:
+        logger.info(f"Directory created: '{folder_path}'")

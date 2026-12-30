@@ -17,6 +17,7 @@ Warith Harchaoui, Ph.D. — https://linkedin.com/in/warith-harchaoui/
 
 from __future__ import annotations
 
+import logging
 import os
 
 import pytest
@@ -173,6 +174,15 @@ def test_make_directory_idempotent_and_propagates_failure(tmp_path) -> None:
     blocker.write_text("not a directory")
     with pytest.raises((OSError, FileExistsError, NotADirectoryError)):
         pu.make_directory(str(blocker / "child"))
+
+
+def test_make_directory_logs_only_a_real_creation(tmp_path, caplog) -> None:
+    target = tmp_path / "logged"
+    with caplog.at_level(logging.INFO, logger="os_helper"):
+        pu.make_directory(str(target))
+        pu.make_directory(str(target))
+    created = [r for r in caplog.records if "Directory created" in r.getMessage()]
+    assert len(created) == 1
 
 
 def test_remove_directory_missing_is_noop_present_is_removed_failure_propagates(
