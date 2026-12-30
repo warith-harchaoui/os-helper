@@ -519,14 +519,20 @@ def _refuse_overlong_line(argv: Sequence[str], *, windows_rules: bool | None = N
 
 
 def _decode_output(
-    raw: bytes, *, windows_rules: bool | None = None, codepage: str | None = None
+    raw: bytes,
+    *,
+    windows_rules: bool | None = None,
+    codepage: str | None = None,
+    encoding: str | None = None,
 ) -> str:
     """Decode a child's captured output.
 
-    UTF-8 first, which most tools write. On Windows, output that is not UTF-8
-    is read in the ANSI code page, the one a Python child writes to a pipe,
-    and every ``\\r\\n`` becomes ``\\n``. Elsewhere a stray byte
-    becomes U+FFFD rather than failing mid-capture.
+    UTF-8 first, which most tools write. On Windows, a line that is not
+    UTF-8 is read in the ANSI code page, the one a Python child writes to a
+    pipe, line by line so one stray byte leaves the other lines intact; every
+    ``\\r\\n`` becomes ``\\n``. Elsewhere a stray byte becomes U+FFFD
+    rather than failing mid-capture. An explicit ``encoding`` replaces both
+    rules: a byte it cannot read becomes U+FFFD.
 
     Parameters
     ----------
@@ -536,19 +542,28 @@ def _decode_output(
         Force one rule set; ``None`` (default) picks the running platform's.
     codepage : str or None, optional
         The Windows fallback encoding; ``None`` reads the locale's.
+    encoding : str or None, optional
+        The encoding the child is known to write, such as ``"utf-8"``.
 
     Returns
     -------
     str
         The text.
     """
-    if not (windows() if windows_rules is None else windows_rules):
+    on_windows = windows() if windows_rules is None else windows_rules
+    if encoding is not None:
+        text = raw.decode(encoding, errors="replace")
+        return text.replace("\r\n", "\n") if on_windows else text
+    if not on_windows:
         return raw.decode("utf-8", errors="replace")
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode(codepage or locale.getpreferredencoding(False), errors="replace")
-    return text.replace("\r\n", "\n")
+    fallback = codepage or locale.getpreferredencoding(False)
+    lines = []
+    for line in raw.splitlines(keepends=True):
+        try:
+            lines.append(line.decode("utf-8"))
+        except UnicodeDecodeError:
+            lines.append(line.decode(fallback, errors="replace"))
+    return "".join(lines).replace("\r\n", "\n")
 
 
 def system(
@@ -563,6 +578,7 @@ def system(
     stdin: str | bytes | None = None,
     cwd: str | os.PathLike[str] | None = None,
     log: bool = True,
+    encoding: str | None = None,
 ) -> dict:
     """
     Run a program, never through a shell, and capture its output.
@@ -621,6 +637,10 @@ def system(
         If False, the command is not written to the log. A probe that runs
         the same short command many times keeps the log readable this way;
         the warnings about shell syntax still appear.
+    encoding : str or None, optional
+        The encoding the program writes, such as ``"utf-8"``, decoded with a
+        stray byte replaced by U+FFFD. ``None`` (default) tries UTF-8 and, on
+        Windows, falls back to the ANSI code page line by line.
 
     Returns
     -------
@@ -690,8 +710,8 @@ def system(
         proc.communicate()
         raise
 
-    out_str = _decode_output(out_bytes) if out_bytes else ""
-    err_str = _decode_output(err_bytes) if err_bytes else ""
+    out_str = _decode_output(out_bytes, encoding=encoding) if out_bytes else ""
+    err_str = _decode_output(err_bytes, encoding=encoding) if err_bytes else ""
 
     # Optional hard gate on the process exit status: an explicit raise rather
     # than ``assert``, which ``python -O`` strips.

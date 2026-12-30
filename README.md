@@ -81,6 +81,8 @@ dependency, pure-Python across macOS / Linux / Windows.
   `which()` (the program's path on `PATH`, or `None`). `system(cwd=...)` runs a
   command in a given folder. `system(log=False)` keeps the command out of the
   log, for a probe that runs one short command many times.
+  `system(encoding="utf-8")` reads the output in the encoding the program
+  writes, with a stray byte replaced by `�` and the other characters intact.
 - **HTTP requests**: `http_request()` sends one request (a `json=` body, raw
   `data=`, any method) with the standard library alone and returns an
   `HttpResponse` (`status`, `body`, `headers`, `.json()`, `.ok`). A 404 comes
@@ -98,7 +100,8 @@ dependency, pure-Python across macOS / Linux / Windows.
   multi-part extension, while `.bashrc` stays a bare name),
   `absolute2relative_path()`, `relative2absolute_path()`,
   `path_without_home()`, `recursive_glob()` (with `exclude=` for the folders
-  it never enters).
+  it never enters, `include_hidden=True` to match `.env` or `.gitignore` too,
+  `sort=True` for one order whatever the file system).
 - **Files and directories**: `file_exists()`, `dir_exists()` (with emptiness
   checks), `size_file()`, `checkfile()`, `copyfile()`, `copy_directory()`
   (a whole tree, `overwrite=True` to replace), `make_directory()`,
@@ -106,7 +109,8 @@ dependency, pure-Python across macOS / Linux / Windows.
 - **Temporary resources**: `temporary_filename()` (context-managed, optional
   target directory), `temporary_file()` (the open file itself, ready to be a
   child process's stderr), `temporary_folder()`, `random_name()` (the clock to
-  the nanosecond, the process id and random bits, hashed together), `make_temporary_directory()`
+  the nanosecond, the process id and random bits, hashed together; `size=32`
+  gives 128 bits), `make_temporary_directory()`
   (persistent, caller-owned cleanup), `temporary_remote_file()` (stage to
   S3/GCS/SFTP/anywhere with guaranteed remote cleanup).
 - **Hashing**: `hash_string()`, `hash_bytes()`, `hashfile()`, `hashfolder()`

@@ -247,3 +247,26 @@ def test_remove_files_is_best_effort(tmp_path, monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(pu.pathlib.Path, "unlink", _boom)
     pu.remove_files([str(still_there)])  # must not raise
+
+
+def test_recursive_glob_keeps_hidden_files_on_request(tmp_path) -> None:
+    (tmp_path / "sub").mkdir()
+    for name in (".env", ".gitignore", "app.py", "sub/.hidden.py", "sub/b.py"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    default = {os.path.relpath(p, tmp_path) for p in pu.recursive_glob(str(tmp_path), "*")}
+    assert ".env" not in default and "app.py" in default
+    hidden = pu.recursive_glob(str(tmp_path), "*", include_hidden=True)
+    names = {os.path.relpath(p, tmp_path) for p in hidden if os.path.isfile(p)}
+    assert names == {".env", ".gitignore", "app.py", os.path.join("sub", ".hidden.py"), os.path.join("sub", "b.py")}
+    py = {os.path.relpath(p, tmp_path) for p in pu.recursive_glob(str(tmp_path), "*.py", include_hidden=True)}
+    assert py == {"app.py", os.path.join("sub", ".hidden.py"), os.path.join("sub", "b.py")}
+
+
+def test_recursive_glob_sorts_on_request(tmp_path) -> None:
+    for name in ("c.txt", "a.txt", "b.txt"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "z.txt").write_text("x", encoding="utf-8")
+    found = pu.recursive_glob(str(tmp_path), "*.txt", sort=True)
+    assert found == sorted(found)
+    assert len(found) == 4

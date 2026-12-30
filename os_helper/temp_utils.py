@@ -52,7 +52,7 @@ from .string_utils import emptystring
 logger = logging.getLogger(__name__)
 
 
-def random_name(prefix: str = "", suffix: str = "") -> str:
+def random_name(prefix: str = "", suffix: str = "", size: int = 16) -> str:
     """
     Return a temporary file or folder name nobody else will draw.
 
@@ -68,6 +68,9 @@ def random_name(prefix: str = "", suffix: str = "") -> str:
         Text the name starts with. Defaults to "".
     suffix : str, optional
         Text the name ends with, such as ``".log"``. Defaults to "".
+    size : int, optional
+        Hex characters of the hashed part, 4 bits each: 16 (default) is 64
+        bits, 32 is 128 bits for a name that documents 128. At most 40.
 
     Returns
     -------
@@ -80,10 +83,19 @@ def random_name(prefix: str = "", suffix: str = "") -> str:
     True
     >>> random_name() != random_name()
     True
+    >>> len(random_name(size=32))
+    32
+
+    Raises
+    ------
+    ValueError
+        When ``size`` is not between 1 and 40.
     """
+    if not 1 <= size <= 40:
+        raise ValueError(f"random_name(): size must be between 1 and 40, got {size}")
     seed = f"{time.time_ns()}-{os.getpid()}-{secrets.token_hex(16)}"
     readable = f"{prefix}-{now_string('filename')}-" if not emptystring(prefix) else ""
-    return f"{readable}{hash_string(seed, size=16)}{suffix}"
+    return f"{readable}{hash_string(seed, size=size)}{suffix}"
 
 
 def _dotted(suffix: str) -> str:

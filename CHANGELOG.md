@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-30
+
+### Added
+
+- **`recursive_glob(include_hidden=True)`** matches names that start with a dot, such as `.env` or `.gitignore`, which glob leaves out by default. **`recursive_glob(sort=True)`** returns the paths sorted, in one order whatever the file system.
+- **`random_name(size=32)`** sets the length of the hashed part in hex characters. The default stays 16, which is 64 bits. A caller whose name promises 128 bits passes 32.
+- **`system(encoding="utf-8")`** decodes the output in the encoding the program writes. Only the bytes that encoding cannot read become U+FFFD.
+
+### Fixed
+
+- **On Windows, one stray byte no longer garbles a whole output.** `system()` used to read all of a child's output in the ANSI code page as soon as one byte was not UTF-8. A listing of UTF-8 file names with one escaped byte came back garbled from start to end. Each line that is not UTF-8 now falls back on its own.
+- **`join()` is typed for the list it accepts.** `join(["a", "b"])` worked, but its type hints declared `*args: str`, so mypy rejected each call that passed a list.
+
 ## [5.1.1] - 2026-12-30
 
 ### Fixed

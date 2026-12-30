@@ -37,7 +37,8 @@ import logging
 import os
 import pathlib
 import shutil
-from collections.abc import Iterable
+import sys
+from collections.abc import Iterable, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -280,6 +281,9 @@ def recursive_glob(
     root_dir: str,
     pattern: str,
     exclude: str | Iterable[str] | None = None,
+    *,
+    include_hidden: bool = False,
+    sort: bool = False,
 ) -> list[str]:
     """
     Recursively search for files matching a glob pattern under ``root_dir``.
@@ -299,11 +303,18 @@ def recursive_glob(
         Folder names, or glob patterns on folder names (``".*"``,
         ``"node_modules"``), never walked into. One name or a list of them.
         The root itself is always walked.
+    include_hidden : bool, optional
+        If True, ``pattern`` also matches names starting with a dot
+        (``.env``, ``.gitignore``), which glob leaves out by default.
+        Hidden folders are walked either way unless ``exclude`` names them.
+    sort : bool, optional
+        If True, return the paths sorted, the same order on every file
+        system; walk order depends on the file system.
 
     Returns
     -------
     list[str]
-        File paths matching the pattern, in walk order.
+        File paths matching the pattern, in walk order unless ``sort``.
 
     Example
     -------
@@ -320,11 +331,29 @@ def recursive_glob(
     for root, dirs, _files in os.walk(root_dir):
         # Pruning ``dirs`` in place is how os.walk is told not to descend.
         dirs[:] = [d for d in dirs if not any(fnmatch.fnmatch(d, name) for name in skipped)]
-        matches.extend(glob.glob(os.path.join(root, pattern)))
-    return matches
+        if include_hidden:
+            matches.extend(_glob_with_hidden(root, pattern))
+        else:
+            matches.extend(glob.glob(os.path.join(root, pattern)))
+    return sorted(matches) if sort else matches
 
 
-def join(*args: str) -> str:
+def _glob_with_hidden(folder: str, pattern: str) -> list[str]:
+    """Return ``glob.glob(folder/pattern)`` with dot names matched too."""
+    if sys.version_info >= (3, 11):
+        return glob.glob(os.path.join(folder, pattern), include_hidden=True)
+    # Python 3.10's glob has no include_hidden: a pattern on one name is
+    # matched by fnmatch, which treats a leading dot like any other character.
+    if os.sep in pattern or (os.altsep and os.altsep in pattern):
+        return glob.glob(os.path.join(folder, pattern))
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return [os.path.join(folder, n) for n in names if fnmatch.fnmatch(n, pattern)]
+
+
+def join(*args: str | Sequence[str]) -> str:
     """
     Join multiple path components into a single absolute, normalized path.
 
@@ -334,8 +363,8 @@ def join(*args: str) -> str:
 
     Parameters
     ----------
-    *args : str
-        The path components to join, or a single iterable of path components.
+    *args : str or sequence of str
+        The path components to join, or a single list or tuple of them.
 
     Returns
     -------
@@ -351,11 +380,10 @@ def join(*args: str) -> str:
     """
     # Ergonomic overload: accept either ``join("a", "b")`` or
     # ``join(["a", "b"])`` so callers holding a list need not splat it.
-    if len(args) == 1 and isinstance(args[0], (list, tuple)):
-        args = args[0]
+    parts = args[0] if len(args) == 1 and isinstance(args[0], (list, tuple)) else args
     # ``normpath`` collapses redundant separators and ``..`` segments; we then
     # absolutize so the returned path is always fully qualified.
-    normalized_path = os.path.normpath(os.path.join(*args))
+    normalized_path = os.path.normpath(os.path.join(*(str(a) for a in parts)))
     return relative2absolute_path(normalized_path, checkpath=False)
 
 

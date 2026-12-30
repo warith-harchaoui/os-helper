@@ -87,6 +87,8 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   dans le `PATH`, `None` s'il n'y est pas). `system(cwd=...)` lance une commande dans un
   dossier donné. `system(log=False)` garde la commande hors du journal, pour
   une sonde qui lance souvent la même commande courte.
+  `system(encoding="utf-8")` lit la sortie dans l'encodage qu'écrit le
+  programme : un octet isolé devient `�`, tous les autres caractères restent intacts.
 - **Requêtes HTTP** : `http_request()` envoie une requête (un corps `json=`,
   des octets `data=`, toute méthode) avec la seule bibliothèque standard. Elle
   rend un `HttpResponse` (`status`, `body`, `headers`, `.json()`, `.ok`). Un
@@ -105,7 +107,8 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   jamais réduit à une seule extension multi-parties, alors que `.bashrc` reste
   un simple nom), `absolute2relative_path()`,
   `relative2absolute_path()`, `path_without_home()`, `recursive_glob()` (avec `exclude=` pour les dossiers
-  où il n'entre pas).
+  où il n'entre pas, `include_hidden=True` pour trouver aussi `.env` ou
+  `.gitignore`, `sort=True` pour un même ordre quel que soit le système de fichiers).
 - **Fichiers et répertoires** : `file_exists()`, `dir_exists()` (avec contrôle de
   vacuité), `size_file()`, `checkfile()`, `copyfile()`, `copy_directory()`
   (une arborescence entière, `overwrite=True` pour la remplacer),
@@ -114,7 +117,7 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   répertoire cible optionnel), `temporary_file()` (le fichier ouvert lui-même,
   prêt à servir de sortie d'erreur à un processus fils), `temporary_folder()`,
   `random_name()` (l'horloge à la nanoseconde, le numéro de processus et du
-  hasard, hachés ensemble), `make_temporary_directory()`
+  hasard, hachés ensemble ; `size=32` donne 128 bits), `make_temporary_directory()`
   (persistant, nettoyage à la charge de l'appelant), `temporary_remote_file()`
   (transfert vers S3/GCS/SFTP/n'importe où avec nettoyage distant garanti).
 - **Hachage** : `hash_string()`, `hash_bytes()`, `hashfile()`, `hashfolder()`

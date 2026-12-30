@@ -247,3 +247,11 @@ def test_temporary_file_can_be_a_child_process_stream(tmp_path) -> None:
         )
         sink.seek(0)
         assert sink.read() == b"boom"
+
+
+def test_random_name_size_sets_the_hex_length() -> None:
+    assert len(tu.random_name()) == 16
+    assert len(tu.random_name(size=32)) == 32
+    assert len(tu.random_name(suffix=".tmp", size=32)) == 36
+    with pytest.raises(ValueError):
+        tu.random_name(size=0)

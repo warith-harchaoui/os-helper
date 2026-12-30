@@ -281,3 +281,25 @@ def test_the_exit_code_comes_back_when_not_checked() -> None:
 def test_a_timeout_kills_the_child() -> None:
     with pytest.raises(subprocess.TimeoutExpired):
         su.system([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.5)
+
+
+def test_one_stray_byte_on_windows_garbles_only_its_own_line() -> None:
+    # An OpenSSH listing: UTF-8 names, then one line with a lone 0xE5 byte.
+    raw = "café.txt\r\n字.txt\r\n".encode() + b"bad \xe5 byte\r\n"
+    text = su._decode_output(raw, windows_rules=True, codepage="cp1252")
+    assert text.splitlines()[:2] == ["café.txt", "字.txt"]
+    assert text.splitlines()[2] == "bad å byte"
+
+
+def test_an_explicit_encoding_wins_and_replaces_only_the_bad_byte() -> None:
+    raw = "café\r\n".encode() + b"\xe5\r\n"
+    text = su._decode_output(raw, windows_rules=True, codepage="cp1252", encoding="utf-8")
+    assert text == "café\n�\n"
+
+
+def test_system_takes_the_encoding_through() -> None:
+    import sys
+
+    code = "import sys; sys.stdout.buffer.write('é'.encode('utf-8') + bytes([0xE5]))"
+    out = su.system([sys.executable, "-c", code], encoding="utf-8", log=False)["out"]
+    assert out == "é�"
