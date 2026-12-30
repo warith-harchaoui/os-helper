@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-30
+
 ### Added
 
 - **`temporary_file()`** yields the temporary file already open, where `temporary_filename()` yields only a name. The file gets a random name and is created exclusively with owner-only rights. A caller hands it straight to a child process as `stdout` or `stderr`.

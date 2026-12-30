@@ -79,7 +79,8 @@ dependency, pure-Python across macOS / Linux / Windows.
   `start_process()` / `stop_process()` (a server or an engine left running in
   the background, its output in a log file, stopped by terminate then kill),
   `which()` (the program's path on `PATH`, or `None`). `system(cwd=...)` runs a
-  command in a given folder.
+  command in a given folder. `system(log=False)` keeps the command out of the
+  log, for a probe that runs one short command many times.
 - **HTTP requests**: `http_request()` sends one request (a `json=` body, raw
   `data=`, any method) with the standard library alone and returns an
   `HttpResponse` (`status`, `body`, `headers`, `.json()`, `.ok`). A 404 comes

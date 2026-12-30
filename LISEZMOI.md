@@ -85,7 +85,8 @@ dépendance système lourde, en Python pur sur macOS / Linux / Windows.
   serveur ou un moteur laissé en arrière-plan, sa sortie dans un fichier
   journal, arrêté par terminate puis kill), `which()` (le chemin du programme
   dans le `PATH`, ou `None`). `system(cwd=...)` lance une commande dans un
-  dossier donné.
+  dossier donné. `system(log=False)` garde la commande hors du journal, pour
+  une sonde qui lance souvent la même commande courte.
 - **Requêtes HTTP** : `http_request()` envoie une requête (un corps `json=`,
   des octets `data=`, toute méthode) avec la seule bibliothèque standard. Elle
   rend un `HttpResponse` (`status`, `body`, `headers`, `.json()`, `.ok`). Un
