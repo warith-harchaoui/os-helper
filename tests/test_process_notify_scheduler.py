@@ -62,6 +62,24 @@ def test_processes_matching_finds_this_process_only_when_asked() -> None:
     assert all(p["pid"] != mine for p in process_utils.processes_matching(pattern))
 
 
+def test_processes_matching_skips_a_process_it_is_refused(monkeypatch) -> None:
+    # psutil 7.2 on macOS lets a bare PermissionError out of sysctl(KERN_PROCARGS2)
+    # for some processes, instead of AccessDenied: that process is skipped.
+    import psutil
+
+    class Readable:
+        def as_dict(self, attrs):
+            return {"pid": 41, "cmdline": ["python", "job.py"]}
+
+    class Guarded:
+        def as_dict(self, attrs):
+            raise PermissionError(13, "force permission denied")
+
+    monkeypatch.setattr(psutil, "process_iter", lambda *a, **k: iter([Guarded(), Readable()]))
+    found = process_utils.processes_matching(r"job\.py")
+    assert found == [{"pid": 41, "cmdline": "python job.py"}]
+
+
 def test_a_held_lock_is_refused_then_free_again(tmp_path) -> None:
     path = str(tmp_path / "sub" / "job.lock")
     with process_utils.file_lock(path) as first:

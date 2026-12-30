@@ -71,15 +71,18 @@ def processes_matching(pattern: str | re.Pattern[str], *, exclude_self: bool = T
     rx = re.compile(pattern) if isinstance(pattern, str) else pattern
     me = os.getpid()
     found = []
-    for proc in psutil.process_iter(["pid", "cmdline"]):
+    for proc in psutil.process_iter():
+        # psutil 7.2 on macOS lets a bare PermissionError out of sysctl for some
+        # processes instead of AccessDenied: either way, that process is skipped.
         try:
-            cmdline = " ".join(proc.info["cmdline"] or ())
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            info = proc.as_dict(["pid", "cmdline"])
+        except (psutil.NoSuchProcess, psutil.AccessDenied, PermissionError):
             continue
-        if exclude_self and proc.info["pid"] == me:
+        if exclude_self and info["pid"] == me:
             continue
+        cmdline = " ".join(info["cmdline"] or ())
         if rx.search(cmdline):
-            found.append({"pid": proc.info["pid"], "cmdline": cmdline})
+            found.append({"pid": info["pid"], "cmdline": cmdline})
     return found
 
 

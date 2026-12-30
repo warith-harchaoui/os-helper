@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`processes_matching()` skips a process it is refused.** psutil 7.2 on macOS lets a bare `PermissionError` out of `sysctl` for some processes, instead of `AccessDenied`. The search used to stop on it; that process is now left out like any other it cannot read.
 - **`make_directory()` logs only a real creation.** An existing folder is the silent success its docstring promises; it used to log "Directory created" on every call.
 - **`system()` reads a Windows child's output right.** A Python child on Windows writes to a pipe in the ANSI code page, so `là` came back as `l�`; output that is not UTF-8 is now read in that code page, and `\r\n` comes back as `\n`. UTF-8 output stays UTF-8.
 - **`system()` names the fix for an overlong Windows command line.** Past 32,766 characters CreateProcess fails with WinError 206, which read as "program not found"; the call now raises a `ValueError` that gives the length and says to pass the text through `stdin=` or a file.
